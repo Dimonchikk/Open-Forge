@@ -1,6 +1,8 @@
 // Open Forge — точка входу WPF. Тема й кольори готуються до появи першого вікна.
 // Одна копія програми: повторний запуск лише показує вже відкрите вікно.
-// Ключі запуску: /gallery — демовікно дизайн-системи (усі компоненти наживо).
+// Ключі запуску: /gallery — демовікно дизайн-системи (усі компоненти наживо);
+// /portable — запустити без встановлення; /uninstall — відкрити вікно видалення (його запускає Windows з «Програм»).
+// Завантажений файл (ще не встановлений) спершу показує вікно встановлення.
 using System.Windows;
 using System.Windows.Threading;
 using OpenForge.App.Shell;
@@ -13,6 +15,9 @@ public partial class App : Application
 {
     SingleInstance? single;
 
+    /// <summary>Запуск з «Програми та компоненти» → «Видалити»: головне вікно одразу показує вікно видалення.</summary>
+    public static bool StartWithUninstall { get; private set; }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -23,6 +28,19 @@ public partial class App : Application
         if (e.Args.Any(a => a.Equals("/software", StringComparison.OrdinalIgnoreCase)) ||
             Environment.GetEnvironmentVariable("OPENFORGE_SOFTWARE_RENDER") == "1")
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+
+        bool Has(string key) => e.Args.Any(a => a.Equals(key, StringComparison.OrdinalIgnoreCase));
+        StartWithUninstall = Has("/uninstall");
+
+        // Ще не встановлено (запустили щойно завантажений файл) — вікно встановлення замість програми.
+        if (!gallery && !Has("/portable") && !StartWithUninstall && !Services.Setup.IsInstalledCopy)
+        {
+            ThemeService.Initialize(this);
+            var setup = new InstallWindow();
+            MainWindow = setup;
+            setup.Show();
+            return;
+        }
 
         if (!gallery)
         {

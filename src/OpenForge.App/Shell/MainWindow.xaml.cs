@@ -47,7 +47,11 @@ public partial class MainWindow : AppWindow
         Closing += (_, _) => SavePlacement();
         Closed += (_, _) => vm.Dispose();
         SizeChanged += (_, _) => AdaptToWidth();
-        Loaded += async (_, _) => await AskStorageAsync();
+        Loaded += async (_, _) =>
+        {
+            if (App.StartWithUninstall) await UninstallSheet.ShowAsync(Sheets);
+            else await AskStorageAsync();
+        };
     }
 
     // ── Сторінки розділів ──

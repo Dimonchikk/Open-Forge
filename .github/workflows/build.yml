@@ -54,7 +54,7 @@ jobs:
           grep -q "<Version>$VER</Version>" Directory.Build.props || { echo "::error::У Directory.Build.props інша версія — зміни <Version> на $VER."; exit 1; }
           NOTES=$(awk -v v="## $VER" '{sub(/\r$/,"")} $0==v{f=1;next} /^## /{if(f)exit} f' CHANGES.md | sed '/./,$!d')
           [ -z "$NOTES" ] && NOTES="Open Forge $VER для Windows 10 і 11."
-          printf '%s\n\nЗавантаж OpenForge.exe нижче й запусти — встановлювати нічого не треба.\n' "$NOTES" > notes.md
+          printf '%s\n\nЗавантаж OpenForge-setup.exe нижче й запусти — відкриється встановлення, де обираєш папку для програми, моделей і чатів. Уже встановлену програму він оновить.\n' "$NOTES" > notes.md
           # Версії 2.x оновлюються, завантажуючи OpenForge-setup.exe, — кладемо той самий файл і під цією назвою.
           cp publish/OpenForge.exe publish/OpenForge-setup.exe
           if gh release view "$TAG" >/dev/null 2>&1; then
