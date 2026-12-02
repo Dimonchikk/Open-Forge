@@ -63,6 +63,7 @@ public partial class MainWindow : AppWindow
     PromptsPage? promptsPage;
     KnowledgePage? knowledgePage;
     ComparePage? comparePage;
+    DevicesPage? devicesPage;
 
     /// <summary>Розділи, які вже зроблено, мають свою сторінку; решта поки показує порожній стан з поясненням.</summary>
     void ShowPage(Page page)
@@ -75,6 +76,7 @@ public partial class MainWindow : AppWindow
             Page.Prompts => promptsPage ??= new PromptsPage(vm),
             Page.Knowledge => knowledgePage ??= new KnowledgePage(vm),
             Page.Compare => comparePage ??= new ComparePage(vm),
+            Page.Devices => devicesPage ??= new DevicesPage(vm),
             _ => emptyPage,
         };
         if (!ReferenceEquals(PageHost.Content, view)) PageHost.Content = view;

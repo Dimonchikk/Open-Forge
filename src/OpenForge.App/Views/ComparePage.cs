@@ -178,7 +178,7 @@ public sealed class ComparePage : UserControl
                 var lastPaint = TimeSpan.Zero;
                 try
                 {
-                    await foreach (var chunk in OllamaChat.StreamAsync(model, turns, options, work.Token))
+                    await foreach (var chunk in OllamaChat.StreamAsync(model, turns, options, null, work.Token))
                     {
                         if (chunk.Content is { Length: > 0 } text)
                         {
