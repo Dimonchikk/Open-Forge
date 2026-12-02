@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using OpenForge.Core.Chat;
 using static OpenForge.Core.Agent.AgentNative;
 
 namespace OpenForge.Core.Agent;
