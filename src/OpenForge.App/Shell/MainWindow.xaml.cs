@@ -62,6 +62,7 @@ public partial class MainWindow : AppWindow
     ChatPage? chatPage;
     PromptsPage? promptsPage;
     KnowledgePage? knowledgePage;
+    ComparePage? comparePage;
 
     /// <summary>Розділи, які вже зроблено, мають свою сторінку; решта поки показує порожній стан з поясненням.</summary>
     void ShowPage(Page page)
@@ -73,6 +74,7 @@ public partial class MainWindow : AppWindow
             Page.Models => modelsPage ??= new ModelsPage { DataContext = vm.Models },
             Page.Prompts => promptsPage ??= new PromptsPage(vm),
             Page.Knowledge => knowledgePage ??= new KnowledgePage(vm),
+            Page.Compare => comparePage ??= new ComparePage(vm),
             _ => emptyPage,
         };
         if (!ReferenceEquals(PageHost.Content, view)) PageHost.Content = view;

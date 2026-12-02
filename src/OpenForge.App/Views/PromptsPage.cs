@@ -100,7 +100,7 @@ public sealed class PromptsPage : UserControl
             text = filled;
         }
         vm.ModeIndex = 0;
-        vm.Page = Page.Chat;
+        vm.Page = Shell.Page.Chat;
         vm.Chat.InsertPrompt(text);
     }
 
