@@ -174,7 +174,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProjectText), nameof(ProjectHint), nameof(HasPageAction))]
-    string? projectFolder;
+    string? projectFolder = SettingsStore.Current.RecentProjects.FirstOrDefault(System.IO.Directory.Exists);
 
     public string ProjectText => ProjectFolder ?? "Папку проєкту ще не обрано";
 

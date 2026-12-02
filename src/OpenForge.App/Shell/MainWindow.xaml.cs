@@ -64,6 +64,7 @@ public partial class MainWindow : AppWindow
     KnowledgePage? knowledgePage;
     ComparePage? comparePage;
     DevicesPage? devicesPage;
+    CodePage? codePage;
 
     /// <summary>Розділи, які вже зроблено, мають свою сторінку; решта поки показує порожній стан з поясненням.</summary>
     void ShowPage(Page page)
@@ -77,6 +78,7 @@ public partial class MainWindow : AppWindow
             Page.Knowledge => knowledgePage ??= new KnowledgePage(vm),
             Page.Compare => comparePage ??= new ComparePage(vm),
             Page.Devices => devicesPage ??= new DevicesPage(vm),
+            Page.Code when vm.ProjectFolder != null => codePage ??= new CodePage(vm),
             _ => emptyPage,
         };
         if (!ReferenceEquals(PageHost.Content, view)) PageHost.Content = view;
@@ -160,6 +162,9 @@ public partial class MainWindow : AppWindow
         {
             case nameof(ShellViewModel.Page):
                 SyncNav(vm.Page);
+                ShowPage(vm.Page);
+                break;
+            case nameof(ShellViewModel.ProjectFolder):
                 ShowPage(vm.Page);
                 break;
             case nameof(ShellViewModel.SidebarOpen):
