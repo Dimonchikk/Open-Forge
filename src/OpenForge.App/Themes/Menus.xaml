@@ -1,0 +1,148 @@
+<!-- Open Forge — меню й підказки: заокруглені, з м'якою тінню; виділений пункт — синій з білим текстом, як у macOS. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:OpenForge.App.Controls">
+
+    <Style TargetType="ContextMenu">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Sans}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="Grid.IsSharedSizeScope" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Grid Margin="12,4,12,20" MinWidth="180">
+                        <Border CornerRadius="10" Background="{DynamicResource Brush.ElevatedBg}" Effect="{DynamicResource Effect.Popup}" />
+                        <Border CornerRadius="10" Background="{DynamicResource Brush.ElevatedBg}" BorderBrush="{DynamicResource Brush.CardStroke}"
+                                BorderThickness="1" Padding="5">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="Separator" x:Key="{x:Static MenuItem.SeparatorStyleKey}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Margin="8,4,8,4" Background="{DynamicResource Brush.Separator}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="Separator">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Background="{DynamicResource Brush.Separator}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="MenuItem">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Sans}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Grid>
+                        <Border x:Name="Bd" CornerRadius="6" Padding="8,5,10,5" Background="Transparent">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MenuIcon" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MenuGesture" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid x:Name="IconCol" Width="16" Margin="0,0,8,0">
+                                    <c:Icon x:Name="Glyph" Kind="{TemplateBinding c:Ui.Icon}" Size="15" VerticalAlignment="Center" />
+                                    <c:Icon x:Name="Mark" Kind="Check" Size="14" StrokeWidth="2" Visibility="Collapsed" VerticalAlignment="Center" />
+                                </Grid>
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" x:Name="Gesture" Text="{TemplateBinding InputGestureText}" Margin="24,0,0,0" Opacity="0.55"
+                                           VerticalAlignment="Center" FontSize="12" />
+                                <c:Icon Grid.Column="3" x:Name="Arrow" Kind="ChevronRight" Size="12" Margin="8,0,0,0" Visibility="Collapsed" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-6" VerticalOffset="-10" AllowsTransparency="True"
+                               IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" Focusable="False" PopupAnimation="Fade">
+                            <Grid Margin="12,4,12,20" MinWidth="180" Grid.IsSharedSizeScope="True">
+                                <Border CornerRadius="10" Background="{DynamicResource Brush.ElevatedBg}" Effect="{DynamicResource Effect.Popup}" />
+                                <Border CornerRadius="10" Background="{DynamicResource Brush.ElevatedBg}" BorderBrush="{DynamicResource Brush.CardStroke}" BorderThickness="1" Padding="5">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                                </Border>
+                            </Grid>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="c:Ui.Icon" Value="">
+                            <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="Role" Value="SubmenuHeader">
+                            <Setter TargetName="Arrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Accent}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.OnAccent}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.TextTertiary}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Небезпечний пункт меню («Видалити») — червоний текст. -->
+    <Style x:Key="MenuItem.Destructive" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+    </Style>
+
+    <!-- Стандартне меню текстового поля — українською. -->
+    <ContextMenu x:Key="Menu.Text" x:Shared="False">
+        <MenuItem Header="Вирізати" Command="ApplicationCommands.Cut" InputGestureText="Ctrl+X" />
+        <MenuItem Header="Копіювати" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C" c:Ui.Icon="Copy" />
+        <MenuItem Header="Вставити" Command="ApplicationCommands.Paste" InputGestureText="Ctrl+V" />
+        <Separator />
+        <MenuItem Header="Виділити все" Command="ApplicationCommands.SelectAll" InputGestureText="Ctrl+A" />
+    </ContextMenu>
+
+    <Style TargetType="ToolTip">
+        <Setter Property="FontFamily" Value="{StaticResource Font.Sans}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToolTip">
+                    <Grid Margin="8,4,8,12" MaxWidth="320">
+                        <Border CornerRadius="7" Background="{DynamicResource Brush.ElevatedBg}" Effect="{DynamicResource Effect.Popup}" />
+                        <Border CornerRadius="7" Background="{DynamicResource Brush.ElevatedBg}" BorderBrush="{DynamicResource Brush.CardStroke}"
+                                BorderThickness="1" Padding="9,5,9,6">
+                            <ContentPresenter>
+                                <ContentPresenter.Resources>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                    </Style>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

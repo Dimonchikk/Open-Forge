@@ -1,0 +1,295 @@
+<!-- Open Forge — сторінка чату: стрічка повідомлень (відповідь з'являється наживо), міркування, вкладення,
+     джерела зі «Знань», картки «Зберегти навичку?», а внизу — плаваюче поле вводу з вибором моделі. -->
+<UserControl x:Class="OpenForge.App.Views.ChatPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:OpenForge.App.Controls"
+             AllowDrop="True">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+        <c:InvertVisibilityConverter x:Key="InvertVisible" />
+        <c:TextVisibilityConverter x:Key="TextVisible" />
+
+        <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource Button.Icon}">
+            <Setter Property="Width" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="c:Ui.IconSize" Value="15" />
+        </Style>
+
+        <!-- Повідомлення: три вигляди (моє, відповідь, переказ) в одному шаблоні. -->
+        <DataTemplate x:Key="Message">
+            <StackPanel Margin="0,0,0,18">
+                <!-- ── Моє повідомлення ── -->
+                <StackPanel Visibility="{Binding IsUser, Converter={StaticResource Visible}}" HorizontalAlignment="Right" MaxWidth="560">
+                    <ItemsControl ItemsSource="{Binding Attachments}" HorizontalAlignment="Right">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel HorizontalAlignment="Right" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="6,0,0,6">
+                                    <Image Source="{Binding Thumb}" Stretch="Uniform" MaxHeight="160" MaxWidth="240"
+                                           Visibility="{Binding IsImage, Converter={StaticResource Visible}}" />
+                                    <c:Pill Tone="Neutral" Icon="FileText" Text="{Binding Name}"
+                                            Visibility="{Binding IsImage, Converter={StaticResource InvertVisible}}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border HorizontalAlignment="Right" Background="{DynamicResource Brush.Accent}" CornerRadius="18" Padding="14,9,14,10"
+                            Visibility="{Binding Text, Converter={StaticResource TextVisible}}">
+                        <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource TextBox.Bubble}" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,-4,0" Opacity="0.75">
+                        <Button Style="{StaticResource Action}" c:Ui.Icon="Pencil" ToolTip="Змінити (усе після цього повідомлення прибереться)"
+                                Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        <Button Style="{StaticResource Action}" c:Ui.Icon="Copy" ToolTip="Копіювати"
+                                Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ── Переказ стиснутої розмови ── -->
+                <c:Card Visibility="{Binding IsSummary, Converter={StaticResource Visible}}" Padding="14,10,14,10">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <c:Icon Kind="Layers" Size="15" Foreground="{DynamicResource Brush.Purple}" Margin="0,0,8,0" />
+                            <TextBlock Text="Переказ попередньої частини розмови" Style="{StaticResource Text.Headline}" FontSize="13" />
+                        </StackPanel>
+                        <c:MarkdownView Markdown="{Binding Text}" />
+                    </StackPanel>
+                </c:Card>
+
+                <!-- ── Відповідь моделі ── -->
+                <StackPanel Visibility="{Binding IsAssistant, Converter={StaticResource Visible}}">
+                    <!-- Міркування: згорнуті під кнопкою «Думав 12 с». -->
+                    <Button Style="{StaticResource Button.Plain}" HorizontalAlignment="Left" Margin="-6,0,0,4" Foreground="{DynamicResource Brush.Purple}"
+                            c:Ui.Icon="Sparkles" c:Ui.IconSize="14" Content="{Binding ThinkingLabel}"
+                            Visibility="{Binding HasThinking, Converter={StaticResource Visible}}"
+                            Command="{Binding DataContext.ToggleThinkingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                    <Border BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="0,0,0,10">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding ThinkingOpen}" Value="True" />
+                                            <Condition Binding="{Binding HasThinking}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <TextBox Text="{Binding Thinking, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource TextBox.Thinking}" />
+                    </Border>
+
+                    <c:MarkdownView Markdown="{Binding Text}" />
+
+                    <!-- Чекаємо першого слова -->
+                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding Streaming}" Value="True" />
+                                            <Condition Binding="{Binding Text}" Value="" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <c:StatusDot Tone="Accent" IsPulsing="True" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding DataContext.Status, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                   Style="{StaticResource Text.Secondary}" />
+                    </StackPanel>
+
+                    <!-- Помилка -->
+                    <Border Background="{DynamicResource Brush.DangerSoft}" CornerRadius="10" Padding="12,8,12,8" Margin="0,4,0,0"
+                            Visibility="{Binding Error, Converter={StaticResource TextVisible}}">
+                        <DockPanel>
+                            <c:Icon DockPanel.Dock="Left" Kind="TriangleAlert" Foreground="{DynamicResource Brush.Danger}" Margin="0,0,8,0" VerticalAlignment="Top" />
+                            <TextBlock Text="{Binding Error}" Style="{StaticResource Text.Body}" FontSize="13" />
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Джерела зі «Знань» -->
+                    <ItemsControl ItemsSource="{Binding Sources}" Margin="0,2,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource Button.Ghost}" Margin="0,0,6,6" Padding="8,2,8,2" MinHeight="24" FontSize="12"
+                                        c:Ui.Icon="BookOpen" c:Ui.IconSize="13" ToolTip="{Binding}" Click="OnOpenSource" Tag="{Binding}"
+                                        Foreground="{DynamicResource Brush.Success}">
+                                    <TextBlock Text="{Binding Converter={x:Static c:FileNameConverter.Instance}}" />
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Пропозиції: навичка або факт про користувача -->
+                    <ItemsControl ItemsSource="{Binding Proposals}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <c:Card Padding="14,12,14,12" Margin="0,6,0,4">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <c:ToneTile DockPanel.Dock="Left" Tone="Purple" Icon="{Binding Icon}" Size="28" Margin="0,0,10,0" VerticalAlignment="Top" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Heading}" Style="{StaticResource Text.Caption}" />
+                                                <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Headline}" FontSize="14" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Secondary}"
+                                                           Visibility="{Binding Description, Converter={StaticResource TextVisible}}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <Expander Header="Інструкція" Margin="38,6,0,0" Visibility="{Binding IsSkill, Converter={StaticResource Visible}}">
+                                            <TextBox Text="{Binding Body, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource TextBox.Thinking}" Margin="0,6,0,0" />
+                                        </Expander>
+                                        <StackPanel Orientation="Horizontal" Margin="38,10,0,0" Visibility="{Binding IsOpen, Converter={StaticResource Visible}}">
+                                            <Button Style="{StaticResource Button.Primary}" Content="Зберегти" Margin="0,0,8,0"
+                                                    Command="{Binding DataContext.AcceptProposalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="Змінити…" Margin="0,0,8,0" Click="OnEditProposal" Tag="{Binding}"
+                                                    Visibility="{Binding IsSkill, Converter={StaticResource Visible}}" />
+                                            <Button Content="Не треба"
+                                                    Command="{Binding DataContext.RejectProposalCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Outcome}" Style="{StaticResource Text.Secondary}" Margin="38,8,0,0"
+                                                   Visibility="{Binding Outcome, Converter={StaticResource TextVisible}}" />
+                                    </StackPanel>
+                                </c:Card>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <!-- Дії під відповіддю -->
+                    <StackPanel Orientation="Horizontal" Margin="-6,4,0,0" Visibility="{Binding ShowActions, Converter={StaticResource Visible}}">
+                        <Button Style="{StaticResource Action}" c:Ui.Icon="Copy" ToolTip="Копіювати відповідь"
+                                Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        <Button Style="{StaticResource Action}" c:Ui.Icon="RefreshCw" ToolTip="Відповісти ще раз"
+                                Visibility="{Binding IsLast, Converter={StaticResource Visible}}"
+                                Command="{Binding DataContext.RegenerateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                        <Button Style="{StaticResource Action}" c:Ui.Icon="GitCompare" ToolTip="Гілка: новий чат з усім до цього місця"
+                                Command="{Binding DataContext.BranchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        <TextBlock Text="{Binding Stats}" Style="{StaticResource Text.Numeric}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
+                                   Foreground="{DynamicResource Brush.TextTertiary}" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ── Стрічка повідомлень ── -->
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ScrollChanged="OnScrollChanged"
+                      Visibility="{Binding IsEmpty, Converter={StaticResource InvertVisible}}">
+            <ItemsControl x:Name="MessageList" ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource Message}"
+                          MaxWidth="780" Margin="28,24,28,12" Focusable="False" />
+        </ScrollViewer>
+
+        <!-- ── Порожній чат ── -->
+        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560" Margin="32,0,32,0"
+                    Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+            <c:ToneTile Tone="Accent" Icon="MessageSquare" Size="56" HorizontalAlignment="Center" />
+            <TextBlock Text="Про що поговоримо?" Style="{StaticResource Text.Title}" HorizontalAlignment="Center" Margin="0,18,0,6" />
+            <TextBlock Style="{StaticResource Text.Secondary}" TextAlignment="Center" FontSize="14" LineHeight="20"
+                       Text="Пиши питання, перетягуй фото чи документи — модель працює на твоєму ПК, без інтернету." />
+
+            <!-- Немає моделей -->
+            <c:Card Margin="0,22,0,0" Padding="16,14,16,14" Visibility="{Binding NoModels, Converter={StaticResource Visible}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Content="Обрати модель" VerticalAlignment="Center"
+                            Command="{Binding OpenCatalogCommand}" Margin="12,0,0,0" />
+                    <StackPanel>
+                        <TextBlock Text="Ще немає жодної моделі" Style="{StaticResource Text.Headline}" FontSize="14" />
+                        <TextBlock Text="Завантаж модель у каталозі — там видно, яка потягне твій ПК." Style="{StaticResource Text.Secondary}" />
+                    </StackPanel>
+                </DockPanel>
+            </c:Card>
+
+            <!-- Підказки для початку -->
+            <WrapPanel HorizontalAlignment="Center" Margin="0,22,0,0" Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}">
+                <Button Content="Поясни простими словами, що таке нейромережа" Click="OnSuggestion" Margin="4" />
+                <Button Content="Склади план тренувань на тиждень" Click="OnSuggestion" Margin="4" />
+                <Button Content="Напиши функцію сортування на Python" Click="OnSuggestion" Margin="4" />
+                <Button Content="Перевір текст на помилки" Click="OnSuggestion" Margin="4" />
+            </WrapPanel>
+        </StackPanel>
+
+        <!-- ── Поле вводу ── -->
+        <c:Card Grid.Row="1" MaxWidth="800" Margin="24,4,24,18" Padding="14,10,10,10" CornerRadius="18">
+            <StackPanel>
+                <!-- Вкладення, ще не надіслані -->
+                <ItemsControl ItemsSource="{Binding Attachments}" Margin="0,0,0,8"
+                              Visibility="{Binding HasAttachments, Converter={StaticResource Visible}}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border CornerRadius="10" BorderThickness="1" BorderBrush="{DynamicResource Brush.Separator}" Background="{DynamicResource Brush.CodeBg}"
+                                    Margin="0,0,6,6" Padding="4,4,2,4">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="36" Height="36" CornerRadius="6" Margin="0,0,8,0"
+                                            Visibility="{Binding IsImage, Converter={StaticResource Visible}}">
+                                        <Border.Background>
+                                            <ImageBrush ImageSource="{Binding Thumb}" Stretch="UniformToFill" />
+                                        </Border.Background>
+                                    </Border>
+                                    <c:Icon Kind="FileText" Margin="4,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}"
+                                            Visibility="{Binding IsImage, Converter={StaticResource InvertVisible}}" />
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Body}" FontSize="12" VerticalAlignment="Center" MaxWidth="180"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <Button Style="{StaticResource Action}" c:Ui.Icon="X" c:Ui.IconSize="12" Width="22" Height="22" Margin="4,0,0,0" ToolTip="Прибрати"
+                                            Command="{Binding DataContext.RemoveAttachmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBox x:Name="InputBox" Style="{StaticResource TextBox.Bare}" AcceptsReturn="True" TextWrapping="Wrap"
+                         MinHeight="24" MaxHeight="220" FontSize="14"
+                         c:Field.Placeholder="Напиши повідомлення… («/» — шаблони, Shift+Enter — новий рядок)"
+                         Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnInputKeyDown" PreviewTextInput="OnInputText" />
+
+                <DockPanel Margin="-4,8,0,0">
+                    <Grid DockPanel.Dock="Right">
+                        <Button Style="{StaticResource Button.Send}" ToolTip="Надіслати (Enter)" Command="{Binding SendCommand}"
+                                Visibility="{Binding Busy, Converter={StaticResource InvertVisible}}" />
+                        <Button Style="{StaticResource Button.Send}" c:Ui.Icon="Square" c:Ui.IconSize="13" ToolTip="Зупинити"
+                                Command="{Binding StopCommand}" Visibility="{Binding Busy, Converter={StaticResource Visible}}" />
+                    </Grid>
+                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" MinWidth="150" MaxWidth="240"
+                              Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Модель для цього чату"
+                              Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Paperclip" ToolTip="Вкласти файл або фото (можна й перетягнути)"
+                                Command="{Binding AttachCommand}" />
+                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Library" ToolTip="Шаблони промтів («/»)" Click="OnPrompts" />
+                        <TextBlock Text="{Binding Status}" Style="{StaticResource Text.Secondary}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+        </c:Card>
+    </Grid>
+</UserControl>

@@ -1,0 +1,483 @@
+// Open Forge — стан головного вікна: режим «Чат / Код», поточний розділ, бічне меню й права панель,
+// статус Ollama (з кнопкою запуску/зупинки) і навантаження ПК наживо.
+using System.Windows;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenForge.App.Theme;
+using OpenForge.Core.Hardware;
+using OpenForge.Core.Ollama;
+using System.IO;
+using OpenForge.Core.Storage;
+
+namespace OpenForge.App.Shell;
+
+public sealed partial class ShellViewModel : ObservableObject, IDisposable
+{
+    readonly DispatcherTimer ollamaTimer = new() { Interval = TimeSpan.FromSeconds(4) };
+    readonly CancellationTokenSource life = new();
+    readonly LiveMonitor monitor = new();
+    bool busy;
+
+    public ShellViewModel()
+    {
+        sidebarOpen = !SettingsStore.Current.SidebarCollapsed;
+        Models.InstallOllamaRequested += () => InstallOllamaRequested?.Invoke();
+        Models.Notify += (text, isError) =>
+        {
+            if (isError) Error = text;
+            else ShowNotice(text);
+        };
+        Chat.Notify += (text, isError) =>
+        {
+            if (isError) Error = text;
+            else ShowNotice(text);
+        };
+        Chat.MemoryChanged += (instruction, messages, files) =>
+        {
+            Memory.Set(instruction, messages, files, 0);
+            RefreshMemory();
+        };
+        Chat.ShowRequested += () => Page = Page.Chat;
+        Chat.OpenCatalogRequested += () => Page = Page.Models;
+        Chat.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(global::OpenForge.App.Chat.ChatViewModel.Title)) OnPropertyChanged(nameof(ToolbarTitle));
+            if (e.PropertyName == nameof(global::OpenForge.App.Chat.ChatViewModel.Busy)) RefreshMemory();
+        };
+        CompactRequested += () => _ = Chat.CompactConversationCommand.ExecuteAsync(null);
+        Memory.Limit = SettingsStore.Current.ContextSize;
+        ollamaTimer.Tick += async (_, _) => await RefreshOllamaAsync();
+        ollamaTimer.Start();
+        _ = RefreshOllamaAsync();
+        _ = Task.Run(() => MonitorLoopAsync(life.Token));
+        _ = Task.Run(() => Specs = HardwareInfo.Specs);
+    }
+
+    // ── Режим і розділ ──
+
+    [ObservableProperty] AppMode mode = AppMode.Chat;
+    [ObservableProperty] Page page = Page.Chat;
+
+    public PageInfo Info => Pages.All[Page];
+    public bool IsCodeMode => Mode == AppMode.Code;
+    public int ModeIndex
+    {
+        get => (int)Mode;
+        set
+        {
+            if (value < 0 || value == (int)Mode) return;
+            Mode = (AppMode)value;
+        }
+    }
+
+    partial void OnModeChanged(AppMode value)
+    {
+        // Перемикання режиму веде на його головний розділ, якщо зараз відкрито розділ іншого режиму.
+        if (value == AppMode.Code && Page is Page.Chat or Page.Compare or Page.Prompts or Page.Knowledge) Page = Page.Code;
+        if (value == AppMode.Chat && Page == Page.Code) Page = Page.Chat;
+        OnPropertyChanged(nameof(IsCodeMode));
+        OnPropertyChanged(nameof(ModeIndex));
+        OnPropertyChanged(nameof(NewItemLabel));
+    }
+
+    partial void OnPageChanged(Page value)
+    {
+        if (value == Page.Code && Mode != AppMode.Code) Mode = AppMode.Code;
+        if (value is Page.Chat or Page.Compare or Page.Prompts or Page.Knowledge && Mode != AppMode.Chat) Mode = AppMode.Chat;
+        OnPropertyChanged(nameof(Info));
+        OnPropertyChanged(nameof(HasPageAction));
+        OnPropertyChanged(nameof(ToolbarTitle));
+    }
+
+    /// <summary>Заголовок на панелі інструментів: у чаті — назва розмови, інакше — назва розділу.</summary>
+    public string ToolbarTitle
+    {
+        get => Page == Page.Chat ? Chat.Title : Info.Title;
+    }
+
+    /// <summary>Підпис головної кнопки бічного меню.</summary>
+    public string NewItemLabel => IsCodeMode ? "Новий проєкт" : "Новий чат";
+
+    [RelayCommand]
+    void Navigate(Page target) => Page = target;
+
+    [RelayCommand]
+    void NewItem()
+    {
+        if (IsCodeMode) Page = Page.Code;
+        else Chat.NewChat();
+        NewItemDone?.Invoke();
+    }
+
+    /// <summary>Після «Новий чат» вікно ставить курсор у поле вводу.</summary>
+    public event Action? NewItemDone;
+
+    // ── Чат ──
+
+    public global::OpenForge.App.Chat.ChatViewModel Chat { get; } = new();
+
+    // ── Бічне меню й права панель ──
+
+    [ObservableProperty] bool sidebarOpen;
+    [ObservableProperty] bool inspectorOpen;
+
+    bool autoSidebar;
+
+    partial void OnSidebarOpenChanged(bool value)
+    {
+        if (!autoSidebar) SettingsStore.Update(s => s.SidebarCollapsed = !value);
+    }
+
+    /// <summary>Сховати або повернути бічне меню через ширину вікна — без запису в налаштування.</summary>
+    public void SetSidebarAuto(bool open)
+    {
+        autoSidebar = true;
+        try { SidebarOpen = open; }
+        finally { autoSidebar = false; }
+    }
+
+    [RelayCommand] void ToggleSidebar() => SidebarOpen = !SidebarOpen;
+    [RelayCommand] void ToggleInspector() => InspectorOpen = !InspectorOpen;
+
+    // ── Тема ──
+
+    public int ThemeIndex
+    {
+        get => (int)SettingsStore.Current.Theme;
+        set
+        {
+            if (value < 0 || value == ThemeIndex) return;
+            ThemeService.SetMode((ThemeMode)value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ThemeIcon));
+        }
+    }
+
+    [RelayCommand]
+    void SetTheme(ThemeMode mode)
+    {
+        ThemeIndex = (int)mode;
+        OnPropertyChanged(nameof(ThemeIcon));
+    }
+
+    /// <summary>Іконка кнопки теми: сонце, місяць або «як у Windows».</summary>
+    public string ThemeIcon => SettingsStore.Current.Theme switch
+    {
+        ThemeMode.Light => "Sun",
+        ThemeMode.Dark => "Moon",
+        _ => "SunMoon",
+    };
+
+    // ── Папка проєкту (режим «Код») ──
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProjectText), nameof(ProjectHint), nameof(HasPageAction))]
+    string? projectFolder;
+
+    public string ProjectText => ProjectFolder ?? "Папку проєкту ще не обрано";
+
+    public string ProjectHint => ProjectFolder is { } f
+        ? System.IO.Path.GetFileName(f.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : f
+        : "Обери папку — агент працюватиме лише в ній.";
+
+    [RelayCommand]
+    void PickProject()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Папка проєкту для агента" };
+        if (ProjectFolder != null) dialog.InitialDirectory = ProjectFolder;
+        if (dialog.ShowDialog() == true)
+        {
+            ProjectFolder = dialog.FolderName;
+            Page = Page.Code;
+        }
+    }
+
+    /// <summary>Чи показувати кнопку дії на порожній сторінці розділу (поки — вибір папки в режимі «Код»).</summary>
+    public bool HasPageAction => Page == Page.Code;
+
+    [RelayCommand]
+    void PageAction()
+    {
+        if (Page == Page.Code) PickProject();
+    }
+
+    // ── Сховище: одна папка для моделей, чатів, навичок і всього іншого ──
+
+    [ObservableProperty] string storageFolder = DataLocation.Current;
+    [ObservableProperty] IReadOnlyList<StorageRow> storageParts = [];
+    [ObservableProperty] string storageTotal = "Рахую…";
+    [ObservableProperty] string storageFree = "";
+    [ObservableProperty] bool ollamaModelsHere = DataLocation.OllamaUsesDataFolder;
+    [ObservableProperty] string ollamaModelsText = "";
+    [ObservableProperty] string ollamaAdoptLabel = "Зберігати тут";
+
+    /// <summary>Перерахувати розміри (після перенесення або при відкритті «Налаштувань»).</summary>
+    public void RefreshStorage() => _ = MeasureStorageAsync();
+
+    async Task MeasureStorageAsync()
+    {
+        StorageFolder = DataLocation.Current;
+        // Пошук моделей поза папкою даних заглядає на кожен диск — робимо це у фоні.
+        var (foreign, foreignBytes) = await Task.Run(DataLocation.ForeignModelsSize);
+        bool pointsHere = await Task.Run(() => string.Equals(
+            Path.GetFullPath(DataLocation.OllamaModelsFolder).TrimEnd('\\'),
+            Path.GetFullPath(Path.Combine(DataLocation.Current, "models")).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase));
+        OllamaModelsHere = pointsHere && foreign == null;
+        if (foreign != null)
+        {
+            OllamaModelsText = $"Завантажені моделі ({DataLocation.FormatSize(foreignBytes)}) лежать в іншій папці: {foreign}. " +
+                               "Перенеси їх сюди — інакше Ollama їх не бачить.";
+            OllamaAdoptLabel = "Перенести сюди";
+        }
+        else if (!pointsHere)
+        {
+            OllamaModelsText = "Ollama зараз зберігає моделі окремо: " + DataLocation.OllamaModelsFolder;
+            OllamaAdoptLabel = "Зберігати тут";
+        }
+        else OllamaModelsText = "Ollama зберігає моделі в цій папці.";
+        long free = DataLocation.FreeSpace(StorageFolder);
+        StorageFree = free < 0 ? "" : "Вільно на диску " + DataLocation.FormatSize(free);
+        StorageTotal = "Рахую…";
+
+        var parts = await Task.Run(() => DataLocation.Measure());
+        long total = parts.Sum(p => p.Bytes);
+        StorageParts = parts.Select(p => new StorageRow(p.Name, p.Icon, DataLocation.FormatSize(p.Bytes),
+            total <= 0 ? 0 : p.Bytes * 100.0 / total, p.Folder)).ToList();
+        StorageTotal = "Разом " + DataLocation.FormatSize(total);
+    }
+
+    [RelayCommand]
+    void OpenStorage() => Launcher.Open(DataLocation.Current);
+
+    [RelayCommand]
+    static void OpenFolder(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        Launcher.Open(folder);
+    }
+
+    // ── Пам'ять розмови ──
+
+    public ContextUsage Memory { get; } = new();
+
+    /// <summary>Чат підписується на це, щоб стиснути розмову (переказати старі повідомлення).</summary>
+    public event Action? CompactRequested;
+
+    [RelayCommand(CanExecute = nameof(CanCompact))]
+    void Compact() => CompactRequested?.Invoke();
+
+    bool CanCompact() => Memory.Used > 0 && CompactRequested != null && Chat.CompactConversationCommand.CanExecute(null);
+
+    /// <summary>Чат викликає після зміни розбивки пам'яті, щоб оновилася кнопка «Стиснути розмову».</summary>
+    public void RefreshMemory() => CompactCommand.NotifyCanExecuteChanged();
+
+    // ── Ollama ──
+
+    [ObservableProperty] OllamaState ollama = OllamaState.Unknown;
+    [ObservableProperty] string? ollamaVersion;
+
+    public string OllamaText => Ollama switch
+    {
+        OllamaState.Running => OllamaVersion is { } v ? $"Ollama {v} працює" : "Ollama працює",
+        OllamaState.Starting => "Ollama запускається…",
+        OllamaState.Stopped => "Ollama не запущена",
+        OllamaState.NotInstalled => "Ollama не встановлена",
+        _ => "Перевіряю Ollama…",
+    };
+
+    public string OllamaTone => Ollama switch
+    {
+        OllamaState.Running => "Success",
+        OllamaState.Starting or OllamaState.Unknown => "Warning",
+        _ => "Danger",
+    };
+
+    public bool OllamaRunning => Ollama == OllamaState.Running;
+    public bool OllamaBusy => Ollama is OllamaState.Starting or OllamaState.Unknown;
+    public bool CanStartOllama => Ollama == OllamaState.Stopped;
+    public bool OllamaInstalled => Ollama != OllamaState.NotInstalled;
+
+    partial void OnOllamaChanged(OllamaState value)
+    {
+        NotifyOllama();
+        if (value == OllamaState.Running)
+        {
+            _ = Models.RefreshInstalledAsync();
+            _ = Chat.RefreshModelsAsync();
+        }
+        Models.OllamaNotInstalled = value == OllamaState.NotInstalled;
+    }
+    partial void OnOllamaVersionChanged(string? value) => NotifyOllama();
+
+    void NotifyOllama()
+    {
+        OnPropertyChanged(nameof(OllamaText));
+        OnPropertyChanged(nameof(OllamaTone));
+        OnPropertyChanged(nameof(OllamaRunning));
+        OnPropertyChanged(nameof(OllamaInstalled));
+        OnPropertyChanged(nameof(OllamaBusy));
+        OnPropertyChanged(nameof(CanStartOllama));
+    }
+
+    async Task RefreshOllamaAsync()
+    {
+        if (busy) return;
+        string? version = await OllamaClient.VersionAsync(life.Token);
+        if (busy) return;
+        OllamaVersion = version;
+        Ollama = version != null ? OllamaState.Running
+            : await Task.Run(() => OllamaService.Installed) ? OllamaState.Stopped : OllamaState.NotInstalled;
+    }
+
+    [RelayCommand]
+    async Task StartOllamaAsync()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            Ollama = OllamaState.Starting;
+            string? error = await Task.Run(OllamaService.Start);
+            if (error != null)
+            {
+                Error = "Не вдалося запустити Ollama: " + error;
+                return;
+            }
+            OllamaVersion = await OllamaService.WaitUntilUpAsync(TimeSpan.FromSeconds(30), life.Token);
+            if (OllamaVersion == null) Error = "Ollama не відповіла за 30 секунд. Спробуй ще раз або перезавантаж ПК.";
+        }
+        finally
+        {
+            busy = false;
+            await RefreshOllamaAsync();
+        }
+    }
+
+    [RelayCommand]
+    async Task StopOllamaAsync()
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            await Task.Run(OllamaService.Stop);
+        }
+        finally
+        {
+            busy = false;
+            await RefreshOllamaAsync();
+        }
+    }
+
+    [RelayCommand]
+    async Task RestartOllamaAsync()
+    {
+        await StopOllamaAsync();
+        await StartOllamaAsync();
+    }
+
+    [RelayCommand]
+    static void DownloadOllama() => Launcher.Open(OllamaService.DownloadUrl);
+
+    /// <summary>Вікно показує аркуш «Встановити Ollama».</summary>
+    public event Action? InstallOllamaRequested;
+
+    [RelayCommand]
+    void InstallOllama() => InstallOllamaRequested?.Invoke();
+
+    /// <summary>Після встановлення — одразу оновити статус і список моделей.</summary>
+    public async Task AfterOllamaInstalledAsync()
+    {
+        await RefreshOllamaAsync();
+        ShowNotice("Ollama встановлено й запущено. Тепер обери модель у каталозі.");
+        Page = Page.Models;
+    }
+
+    // ── Каталог моделей ──
+
+    public OpenForge.App.Models.ModelsViewModel Models { get; } = new();
+
+    // ── Повідомлення внизу вікна ──
+
+    /// <summary>Коротке повідомлення «готово» (саме зникає за 5 секунд).</summary>
+    [ObservableProperty] string? notice;
+    CancellationTokenSource? noticeTimer;
+
+    public async void ShowNotice(string text)
+    {
+        noticeTimer?.Cancel();
+        var timer = noticeTimer = new CancellationTokenSource();
+        Notice = text;
+        try
+        {
+            await Task.Delay(5000, timer.Token);
+            Notice = null;
+        }
+        catch (TaskCanceledException)
+        {
+            // Прийшло нове повідомлення — воно саме сховає себе.
+        }
+    }
+
+    [RelayCommand] void DismissNotice() => Notice = null;
+
+    /// <summary>Повідомлення про помилку для показу внизу вікна (людською мовою).</summary>
+    [ObservableProperty] string? error;
+
+    [RelayCommand] void DismissError() => Error = null;
+
+    // ── Навантаження ПК ──
+
+    [ObservableProperty] LoadSample load = new(-1, -1, 0, 0, -1, -1, 0, 0);
+    [ObservableProperty] PcSpecs? specs;
+
+    public double CpuValue => Math.Max(0, Load.Cpu);
+    public string CpuText => Load.Cpu < 0 ? "—" : $"{Load.Cpu:0} %";
+    public double RamValue => Math.Max(0, Load.Ram);
+    public string RamText => Load.RamTotalGb <= 0 ? "—" : $"{Load.RamUsedGb:0.0} / {Load.RamTotalGb:0} ГБ";
+    public bool HasGpu => Load.Gpu >= 0;
+    public double GpuValue => Math.Max(0, Load.Gpu);
+    public string GpuText => Load.Gpu < 0 ? "—" : $"{Load.Gpu:0} %";
+    public bool HasVram => Load.Vram >= 0;
+    public double VramValue => Math.Max(0, Load.Vram);
+    /// <summary>Друга смужка в бічному меню: відеопам'ять, а якщо її не видно — оперативна.</summary>
+    public double SidebarMemoryValue => HasVram ? VramValue : RamValue;
+    public string VramText => Load.VramTotalGb <= 0 ? "—" : $"{Load.VramUsedGb:0.0} / {Load.VramTotalGb:0} ГБ";
+
+    partial void OnLoadChanged(LoadSample value)
+    {
+        foreach (var name in new[] { nameof(CpuValue), nameof(CpuText), nameof(RamValue), nameof(RamText), nameof(HasGpu),
+                     nameof(GpuValue), nameof(GpuText), nameof(HasVram), nameof(VramValue), nameof(VramText), nameof(SidebarMemoryValue) })
+            OnPropertyChanged(name);
+    }
+
+    /// <summary>Підпис моделі ПК у правій панелі: «RTX 4060 · 8 ГБ · RAM 32 ГБ».</summary>
+    public string SpecsText => Specs is { } s
+        ? $"{(string.IsNullOrWhiteSpace(s.GpuName) ? "Відеокарта невідома" : s.GpuName)} · {s.VramGb:0} ГБ · RAM {s.RamGb:0} ГБ · {s.Threads} потоків"
+        : "Визначаю…";
+
+    partial void OnSpecsChanged(PcSpecs? value) => OnPropertyChanged(nameof(SpecsText));
+
+    async Task MonitorLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            var sample = monitor.Sample();
+            Application.Current?.Dispatcher.BeginInvoke(() => Load = sample);
+            try { await Task.Delay(1500, ct); }
+            catch (TaskCanceledException) { return; }
+        }
+    }
+
+    public void Dispose()
+    {
+        life.Cancel();
+        ollamaTimer.Stop();
+        monitor.Dispose();
+        life.Dispose();
+    }
+}
+
+/// <summary>Рядок таблички «Сховище»: що це, скільки займає і яку частку від усього.</summary>
+public sealed record StorageRow(string Name, string Icon, string Size, double Share, string Folder);

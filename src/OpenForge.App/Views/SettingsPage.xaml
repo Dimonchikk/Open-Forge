@@ -1,0 +1,119 @@
+<!-- Open Forge — «Налаштування»: групи-картки, як у «Налаштуваннях системи» macOS.
+     Зараз: «Сховище» (одна папка для всього) і «Вигляд». Інші групи додаються з відповідними розділами. -->
+<UserControl x:Class="OpenForge.App.Views.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:OpenForge.App.Controls">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+        <c:InvertVisibilityConverter x:Key="InvertVisible" />
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="32,24,32,40" MaxWidth="720">
+            <TextBlock Text="Налаштування" Style="{StaticResource Text.LargeTitle}" />
+
+            <!-- ═══ Сховище ═══ -->
+            <DockPanel Margin="0,24,0,8">
+                <c:ToneTile DockPanel.Dock="Left" Tone="Accent" Icon="HardDrive" Size="24" Margin="0,0,10,0" />
+                <TextBlock Text="Сховище" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" />
+            </DockPanel>
+            <c:Card Padding="0">
+                <StackPanel>
+                    <!-- Папка -->
+                    <DockPanel Margin="16,12,12,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Content="Відкрити" c:Ui.Icon="FolderOpen" Command="{Binding OpenStorageCommand}" Margin="0,0,8,0" />
+                            <Button Content="Перенести…" c:Ui.Icon="HardDrive" Click="OnMove" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Папка даних" Style="{StaticResource Text.Body}" />
+                            <TextBlock Text="{Binding StorageFolder}" Style="{StaticResource Text.Secondary}" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding StorageFolder}" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Border Style="{StaticResource Divider}" Margin="16,0,0,0" />
+
+                    <!-- Що скільки займає -->
+                    <StackPanel Margin="16,12,16,8">
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding StorageFree}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding StorageTotal}" Style="{StaticResource Text.Body}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding StorageParts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Button.Ghost}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Margin="-8,0,-8,0" Padding="8,4,8,4" ToolTip="{Binding Folder}"
+                                            Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding Folder}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="150" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="80" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Orientation="Horizontal">
+                                                <c:Icon Kind="{Binding Icon}" Size="15" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
+                                                <TextBlock Text="{Binding Name}" FontSize="13" />
+                                            </StackPanel>
+                                            <ProgressBar Grid.Column="1" Value="{Binding Share, Mode=OneWay}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Size}" Style="{StaticResource Text.Numeric}" FontSize="12"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <Border Style="{StaticResource Divider}" Margin="16,0,0,0" />
+
+                    <!-- Моделі Ollama -->
+                    <DockPanel Margin="16,12,12,12">
+                        <Button DockPanel.Dock="Right" Content="{Binding OllamaAdoptLabel}" c:Ui.Icon="Download" VerticalAlignment="Center" Click="OnAdopt"
+                                Visibility="{Binding OllamaModelsHere, Converter={StaticResource InvertVisible}}" />
+                        <c:Icon DockPanel.Dock="Right" Kind="CircleCheck" Foreground="{DynamicResource Brush.Success}" VerticalAlignment="Center"
+                                Visibility="{Binding OllamaModelsHere, Converter={StaticResource Visible}}" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Моделі Ollama" Style="{StaticResource Text.Body}" />
+                            <TextBlock Text="{Binding OllamaModelsText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </c:Card>
+
+            <!-- ═══ Вигляд ═══ -->
+            <DockPanel Margin="0,28,0,8">
+                <c:ToneTile DockPanel.Dock="Left" Tone="Purple" Icon="SunMoon" Size="24" Margin="0,0,10,0" />
+                <TextBlock Text="Вигляд" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" />
+            </DockPanel>
+            <c:Card Padding="0">
+                <DockPanel Margin="16,12,12,12">
+                    <c:SegmentedControl DockPanel.Dock="Right" SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}" VerticalAlignment="Center">
+                        <c:SegmentedItem Content="Як у Windows" />
+                        <c:SegmentedItem Content="Світла" />
+                        <c:SegmentedItem Content="Темна" />
+                    </c:SegmentedControl>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Тема" Style="{StaticResource Text.Body}" />
+                        <TextBlock Text="«Як у Windows» перемикається сама разом із системою." Style="{StaticResource Text.Secondary}" />
+                    </StackPanel>
+                </DockPanel>
+            </c:Card>
+
+            <!-- ═══ Видалення ═══ -->
+            <DockPanel Margin="0,28,0,8">
+                <c:ToneTile DockPanel.Dock="Left" Tone="Danger" Icon="Trash2" Size="24" Margin="0,0,10,0" />
+                <TextBlock Text="Видалення" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" />
+            </DockPanel>
+            <c:Card Padding="0">
+                <DockPanel Margin="16,12,12,12">
+                    <Button DockPanel.Dock="Right" Content="Видалити…" Style="{StaticResource Button.Destructive}" VerticalAlignment="Center" Click="OnUninstall" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="Видалити Open Forge з цього ПК" Style="{StaticResource Text.Body}" />
+                        <TextBlock Text="Програма, чати й налаштування, усі моделі й Ollama — можна обрати, що саме." Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+            </c:Card>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

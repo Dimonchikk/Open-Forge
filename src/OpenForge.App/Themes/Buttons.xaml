@@ -1,0 +1,160 @@
+<!-- Open Forge — кнопки.
+     Button.Primary   — головна дія екрана (синя), одна на екран;
+     Button.Secondary — звичайна кнопка (стиль за замовчуванням);
+     Button.Ghost     — тиха кнопка без тла, тло з'являється при наведенні;
+     Button.Plain     — синій текст, як посилання;
+     Button.Destructive — небезпечна дія (червона);
+     Button.Get       — «Завантажити» в стилі App Store («Отримати»);
+     Button.Icon      — лише іконка (30×30);
+     Button.Send      — синє коло зі стрілкою вгору (надіслати). -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="clr-namespace:OpenForge.App.Controls">
+
+    <ControlTemplate x:Key="Template.Button" TargetType="ButtonBase">
+        <Grid x:Name="Root" RenderTransformOrigin="0.5,0.5" SnapsToDevicePixels="True">
+            <Border x:Name="Ring" Margin="-3" BorderThickness="3" BorderBrush="{DynamicResource Brush.FocusRing}" Visibility="Hidden"
+                    CornerRadius="{Binding (c:Ui.CornerRadius), RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static c:CornerGrow.Instance}}" />
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding c:Ui.CornerRadius}" />
+            <Border x:Name="Overlay" Background="{DynamicResource Brush.Hover}" Opacity="0" CornerRadius="{TemplateBinding c:Ui.CornerRadius}" />
+            <!-- DockPanel, а не StackPanel: при HorizontalContentAlignment=Stretch вміст отримує всю ширину кнопки. -->
+            <DockPanel Margin="{TemplateBinding Padding}"
+                       HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}">
+                <c:Icon x:Name="Glyph" DockPanel.Dock="Left" Kind="{TemplateBinding c:Ui.Icon}" Size="{TemplateBinding c:Ui.IconSize}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ContentPresenter x:Name="Content" VerticalAlignment="Center" RecognizesAccessKey="True"
+                                  TextElement.FontFamily="{StaticResource Font.Sans}" />
+            </DockPanel>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="c:Ui.Icon" Value="">
+                <Setter TargetName="Glyph" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Content" Value="{x:Null}">
+                <Setter TargetName="Glyph" Property="Margin" Value="0" />
+                <Setter TargetName="Content" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Overlay" Property="Opacity" Value="1" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Overlay" Property="Background" Value="{DynamicResource Brush.Pressed}" />
+                <Setter TargetName="Root" Property="RenderTransform">
+                    <Setter.Value>
+                        <ScaleTransform ScaleX="0.97" ScaleY="0.97" />
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Ring" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Root" Property="Opacity" Value="0.4" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="Button.Base" TargetType="ButtonBase">
+        <Setter Property="Template" Value="{StaticResource Template.Button}" />
+        <Setter Property="FontFamily" Value="{StaticResource Font.Sans}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="14,0,14,0" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="c:Ui.CornerRadius" Value="10" />
+    </Style>
+
+    <Style x:Key="Button.Secondary" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="{DynamicResource Brush.CardBg}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.FieldStroke}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+    </Style>
+
+    <Style TargetType="Button" BasedOn="{StaticResource Button.Secondary}" />
+    <Style TargetType="RepeatButton" BasedOn="{StaticResource Button.Secondary}" />
+
+    <Style x:Key="Button.Primary" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.OnAccent}" />
+    </Style>
+
+    <Style x:Key="Button.Destructive" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Danger}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.OnAccent}" />
+    </Style>
+
+    <Style x:Key="Button.Ghost" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="Padding" Value="10,0,10,0" />
+    </Style>
+
+    <Style x:Key="Button.Plain" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+        <Setter Property="Padding" Value="6,0,6,0" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="c:Ui.CornerRadius" Value="6" />
+    </Style>
+
+    <!-- App Store: світло-синє «таблеткове» тло, жирний синій текст. -->
+    <Style x:Key="Button.Get" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="MinWidth" Value="88" />
+        <Setter Property="Padding" Value="16,0,16,0" />
+        <Setter Property="c:Ui.CornerRadius" Value="14" />
+        <Setter Property="Background" Value="{DynamicResource Brush.SegmentTrack}" />
+    </Style>
+
+    <Style x:Key="Button.Icon" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="c:Ui.CornerRadius" Value="8" />
+        <Setter Property="c:Ui.IconSize" Value="17" />
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style x:Key="Button.Send" TargetType="ButtonBase" BasedOn="{StaticResource Button.Base}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Accent}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.OnAccent}" />
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="c:Ui.CornerRadius" Value="16" />
+        <Setter Property="c:Ui.Icon" Value="ArrowUp" />
+        <Setter Property="c:Ui.IconSize" Value="18" />
+        <Style.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Background" Value="{DynamicResource Brush.ToggleOff}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Перемикна кнопка-іконка (наприклад «Бічна панель»): увімкнена — підсвічена. -->
+    <Style x:Key="Toggle.Icon" TargetType="ToggleButton" BasedOn="{StaticResource Button.Icon}">
+        <Style.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Brush.Selected}" />
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

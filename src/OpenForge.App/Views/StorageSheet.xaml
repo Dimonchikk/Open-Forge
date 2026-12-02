@@ -1,0 +1,77 @@
+<!-- Open Forge — аркуш «Де зберігати дані?»: при першому запуску й у «Налаштуваннях → Сховище».
+     Одна папка для моделей, чатів, навичок, знань і налаштувань. -->
+<UserControl x:Class="OpenForge.App.Views.StorageSheet"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:OpenForge.App.Controls">
+    <StackPanel>
+        <DockPanel Margin="0,0,0,14">
+            <c:ToneTile DockPanel.Dock="Left" Tone="Accent" Icon="HardDrive" Size="40" Margin="0,0,14,0" VerticalAlignment="Top" />
+            <StackPanel>
+                <TextBlock x:Name="Heading" Text="Де зберігати дані?" Style="{StaticResource Text.Title}" />
+                <TextBlock x:Name="Lead" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="Обери одну папку — у ній лежатимуть моделі, чати, навички, знання й налаштування. Моделі важать гігабайти, тож краще диск з великим запасом місця." />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- Обрана папка -->
+        <Border Background="{DynamicResource Brush.FieldBg}" BorderBrush="{DynamicResource Brush.FieldStroke}" BorderThickness="1"
+                CornerRadius="10" Padding="12,8,6,8">
+            <DockPanel>
+                <Button x:Name="ChangeButton" DockPanel.Dock="Right" Content="Змінити…" c:Ui.Icon="FolderOpen" Click="OnPick" Margin="8,0,0,0" />
+                <c:Icon DockPanel.Dock="Left" Kind="Folder" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                <TextBlock x:Name="PathText" Style="{StaticResource Text.Body}" FontSize="13" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Border>
+        <TextBlock x:Name="SpaceText" Style="{StaticResource Text.Caption}" Margin="2,6,0,0" />
+        <TextBlock x:Name="ErrorText" Style="{StaticResource Text.Secondary}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
+                   Margin="2,6,0,0" Visibility="Collapsed" />
+
+        <!-- Що там лежатиме -->
+        <UniformGrid Columns="3" Margin="0,14,0,0">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <c:Icon Kind="Package" Size="15" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0" />
+                <TextBlock Text="Моделі" Style="{StaticResource Text.Secondary}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <c:Icon Kind="MessageSquare" Size="15" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,6,0" />
+                <TextBlock Text="Чати й проєкти" Style="{StaticResource Text.Secondary}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                <c:Icon Kind="WandSparkles" Size="15" Foreground="{DynamicResource Brush.Purple}" Margin="0,0,6,0" />
+                <TextBlock Text="Навички" Style="{StaticResource Text.Secondary}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <c:Icon Kind="BookOpen" Size="15" Foreground="{DynamicResource Brush.Success}" Margin="0,0,6,0" />
+                <TextBlock Text="Знання" Style="{StaticResource Text.Secondary}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <c:Icon Kind="Library" Size="15" Foreground="{DynamicResource Brush.Warning}" Margin="0,0,6,0" />
+                <TextBlock Text="Промти" Style="{StaticResource Text.Secondary}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <c:Icon Kind="Settings" Size="15" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,6,0" />
+                <TextBlock Text="Налаштування" Style="{StaticResource Text.Secondary}" />
+            </StackPanel>
+        </UniformGrid>
+
+        <CheckBox x:Name="AdoptModels" Margin="0,14,0,0" Visibility="Collapsed" IsChecked="True" />
+
+        <!-- Перенесення -->
+        <StackPanel x:Name="ProgressPanel" Margin="0,16,0,0" Visibility="Collapsed">
+            <DockPanel>
+                <TextBlock x:Name="ProgressValue" DockPanel.Dock="Right" Style="{StaticResource Text.Numeric}" FontSize="12" />
+                <TextBlock Text="Переношу файли…" Style="{StaticResource Text.Secondary}" />
+            </DockPanel>
+            <ProgressBar x:Name="Progress" Margin="0,6,0,4" Maximum="100" />
+            <TextBlock x:Name="ProgressFile" Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource Brush.TextTertiary}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+            <Button x:Name="CancelButton" Content="Скасувати" Click="OnCancel" Margin="0,0,8,0" />
+            <Button x:Name="OkButton" Style="{StaticResource Button.Primary}" Content="Продовжити" Click="OnOk" IsDefault="True" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

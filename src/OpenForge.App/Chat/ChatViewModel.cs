@@ -1,0 +1,661 @@
+// Open Forge — чат: розмова з локальною моделлю наживо, історія в папці даних, вкладення (фото й документи),
+// пошук у «Знаннях», навички й пам'ять про користувача, гілки розмови, стискання довгої розмови.
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using OpenForge.Core.Chat;
+using OpenForge.Core.Knowledge;
+using OpenForge.Core.Ollama;
+using OpenForge.Core.Storage;
+
+namespace OpenForge.App.Chat;
+
+/// <summary>Вкладення, ще не надіслане: картинка (base64) або текст файлу.</summary>
+public sealed record PendingAttachment(string Name, bool IsImage, string Data, BitmapImage? Thumb, int Chars);
+
+public sealed partial class ChatViewModel : ObservableObject
+{
+    const int MaxImageBytes = 15 << 20;
+    const int MaxFileChars = 120_000;
+
+    Conversation? conversation;
+    CancellationTokenSource? work;
+
+    public ChatViewModel()
+    {
+        ChatStore.Changed += () => Application.Current?.Dispatcher.BeginInvoke(RefreshList);
+        Messages.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsEmpty));
+            for (int i = 0; i < Messages.Count; i++) Messages[i].IsLast = i == Messages.Count - 1;
+        };
+        Attachments.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasAttachments));
+            SendCommand.NotifyCanExecuteChanged();
+        };
+        RefreshList();
+    }
+
+    /// <summary>Повідомлення для смуги внизу вікна (текст, чи це помилка).</summary>
+    public event Action<string, bool>? Notify;
+
+    /// <summary>Розбивка пам'яті розмови: інструкція, повідомлення, файли й знання.</summary>
+    public event Action<int, int, int>? MemoryChanged;
+
+    /// <summary>Чат хоче, щоб відкрили сторінку чату (наприклад, після відкриття з бічного меню).</summary>
+    public event Action? ShowRequested;
+
+    // ═════════════ Список чатів ═════════════
+
+    public ObservableCollection<ChatSummary> Pinned { get; } = [];
+    public ObservableCollection<ChatSummary> Recent { get; } = [];
+
+    [ObservableProperty] string search = "";
+    partial void OnSearchChanged(string value) => RefreshList();
+
+    public bool HasPinned => Pinned.Count > 0;
+    public bool HasRecent => Recent.Count > 0;
+
+    public void RefreshList()
+    {
+        var all = ChatStore.Search(Search);
+        Sync(Pinned, all.Where(c => c.Pinned).ToList());
+        Sync(Recent, all.Where(c => !c.Pinned).Take(200).ToList());
+        OnPropertyChanged(nameof(HasPinned));
+        OnPropertyChanged(nameof(HasRecent));
+        OnPropertyChanged(nameof(CurrentId));
+    }
+
+    static void Sync(ObservableCollection<ChatSummary> target, List<ChatSummary> items)
+    {
+        if (target.SequenceEqual(items)) return;
+        target.Clear();
+        foreach (var i in items) target.Add(i);
+    }
+
+    /// <summary>Відкритий чат (для підсвічування в бічному меню).</summary>
+    public string? CurrentId
+    {
+        get => conversation?.Id;
+        set
+        {
+            if (value == null || value == conversation?.Id) return;
+            Open(value);
+        }
+    }
+
+    public string Title => conversation?.Title ?? "Новий чат";
+
+    [RelayCommand]
+    public void NewChat()
+    {
+        if (Busy) Stop();
+        conversation = null;
+        Messages.Clear();
+        Input = "";
+        Attachments.Clear();
+        OnPropertyChanged(nameof(CurrentId));
+        OnPropertyChanged(nameof(Title));
+        UpdateMemory(0, 0);
+        ShowRequested?.Invoke();
+    }
+
+    public void Open(string id)
+    {
+        if (Busy) Stop();
+        if (ChatStore.Open(id) is not { } c)
+        {
+            Notify?.Invoke("Цей чат не вдалося відкрити — файл зник або пошкоджений.", true);
+            RefreshList();
+            return;
+        }
+        conversation = c;
+        Messages.Clear();
+        foreach (var m in c.Messages) Messages.Add(new MessageItem(m));
+        if (c.Model != null && Models.Contains(c.Model)) Model = c.Model;
+        OnPropertyChanged(nameof(CurrentId));
+        OnPropertyChanged(nameof(Title));
+        EstimateMemory();
+        ShowRequested?.Invoke();
+    }
+
+    public void Delete(string id)
+    {
+        if (conversation?.Id == id) NewChat();
+        ChatStore.Delete(id);
+    }
+
+    public void TogglePin(string id)
+    {
+        var c = conversation?.Id == id ? conversation : ChatStore.Open(id);
+        if (c == null) return;
+        c.Pinned = !c.Pinned;
+        ChatStore.Save(c, touch: false);
+    }
+
+    public void Rename(string id, string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return;
+        if (conversation?.Id == id)
+        {
+            conversation.Title = title.Trim();
+            ChatStore.Save(conversation, touch: false);
+            OnPropertyChanged(nameof(Title));
+        }
+        else ChatStore.Rename(id, title);
+    }
+
+    /// <summary>Відкрити чат за номером у списку (для палітри команд).</summary>
+    public IReadOnlyList<ChatSummary> AllChats => ChatStore.All();
+
+    // ═════════════ Моделі ═════════════
+
+    public ObservableCollection<string> Models { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasModel))]
+    string? model;
+
+    public bool HasModel => !string.IsNullOrEmpty(Model);
+
+    partial void OnModelChanged(string? value)
+    {
+        if (value == null) return;
+        SettingsStore.Update(s => s.ChatModel = value);
+        if (conversation != null && conversation.Model != value)
+        {
+            conversation.Model = value;
+            if (conversation.Messages.Count > 0) ChatStore.Save(conversation, touch: false);
+        }
+        SendCommand.NotifyCanExecuteChanged();
+        _ = LoadAbilitiesAsync(value);
+    }
+
+    [ObservableProperty] bool modelSeesImages;
+    [ObservableProperty] bool modelThinks;
+
+    async Task LoadAbilitiesAsync(string name)
+    {
+        var a = await OllamaChat.AbilitiesAsync(name);
+        if (Model != name) return;
+        ModelSeesImages = a.Vision;
+        ModelThinks = a.Thinking;
+        if (a.ContextLength > 0 && SettingsStore.Current.ContextSize > a.ContextLength)
+            Notify?.Invoke($"Модель «{name}» пам'ятає до {a.ContextLength / 1024}K токенів — більше налаштувати не вийде.", false);
+    }
+
+    /// <summary>Оновити список встановлених моделей (після запуску Ollama чи завантаження моделі).</summary>
+    public async Task RefreshModelsAsync()
+    {
+        var list = await OllamaClient.ModelsAsync();
+        if (list == null) return;
+        var names = list.Where(m => !m.Name.Contains("embed", StringComparison.OrdinalIgnoreCase)).Select(m => m.Name).ToList();
+        if (Models.SequenceEqual(names)) return;
+        string? keep = Model ?? SettingsStore.Current.ChatModel;
+        Models.Clear();
+        foreach (var n in names) Models.Add(n);
+        Model = keep != null && names.Contains(keep) ? keep : names.FirstOrDefault();
+        OnPropertyChanged(nameof(NoModels));
+    }
+
+    public bool NoModels => Models.Count == 0;
+
+    /// <summary>Відкрити каталог моделей (вікно переходить на сторінку «Моделі»).</summary>
+    public event Action? OpenCatalogRequested;
+
+    [RelayCommand]
+    void OpenCatalog() => OpenCatalogRequested?.Invoke();
+
+    // ═════════════ Повідомлення ═════════════
+
+    public ObservableCollection<MessageItem> Messages { get; } = [];
+    public bool IsEmpty => Messages.Count == 0;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand))]
+    string input = "";
+
+    public ObservableCollection<PendingAttachment> Attachments { get; } = [];
+    public bool HasAttachments => Attachments.Count > 0;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SendCommand), nameof(RegenerateCommand), nameof(CompactConversationCommand))]
+    bool busy;
+
+    /// <summary>Під час відповіді: «Модель читає розмову…» до першого слова.</summary>
+    [ObservableProperty] string status = "";
+
+    bool CanSend() => !Busy && HasModel && (!string.IsNullOrWhiteSpace(Input) || Attachments.Count > 0);
+
+    [RelayCommand(CanExecute = nameof(CanSend))]
+    async Task SendAsync()
+    {
+        string text = Input.Trim();
+        var images = Attachments.Where(a => a.IsImage).ToList();
+        if (images.Count > 0 && !ModelSeesImages)
+        {
+            Notify?.Invoke($"Модель «{Model}» не бачить картинок. Обери модель з позначкою «Бачить картинки» (наприклад, Gemma 3 чи Qwen 2.5 VL).", true);
+            return;
+        }
+
+        conversation ??= new Conversation { Model = Model };
+        var user = new StoredMessage
+        {
+            Role = "user",
+            Content = text,
+            Images = images.Count > 0 ? images.Select(a => a.Data).ToList() : null,
+            Files = Attachments.Where(a => !a.IsImage).Select(a => new AttachedFile { Name = a.Name, Text = a.Data, Chars = a.Chars }).ToList() is { Count: > 0 } f ? f : null,
+        };
+        if (conversation.Messages.Count == 0)
+            conversation.Title = ChatStore.TitleFrom(text.Length > 0 ? text : Attachments.First().Name);
+        conversation.Messages.Add(user);
+        Messages.Add(new MessageItem(user));
+        Input = "";
+        Attachments.Clear();
+        ChatStore.Save(conversation);
+        OnPropertyChanged(nameof(CurrentId));
+        OnPropertyChanged(nameof(Title));
+        await AnswerAsync();
+    }
+
+    [RelayCommand]
+    public void Stop() => work?.Cancel();
+
+    async Task AnswerAsync()
+    {
+        if (conversation == null || Model == null) return;
+        string model = Model;
+        var stored = new StoredMessage { Role = "assistant", Model = model };
+        var item = new MessageItem(stored) { Streaming = true };
+        Messages.Add(item);
+        Busy = true;
+        Status = "Модель читає розмову…";
+        work = new CancellationTokenSource();
+        var ct = work.Token;
+
+        var (turns, sources, instructionTokens, fileTokens) = BuildTurns(conversation.Messages);
+        foreach (var s in sources) item.Sources.Add(s);
+        var options = new ChatOptions
+        {
+            ContextSize = SettingsStore.Current.ContextSize,
+            Temperature = SettingsStore.Current.Temperature,
+            Think = await ThinkValueAsync(model),
+        };
+
+        var content = new StringBuilder();
+        var thinking = new StringBuilder();
+        var clock = Stopwatch.StartNew();
+        double thinkStart = -1, thinkEnd = -1;
+        bool dirty = false;
+        var flush = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(70) };
+        flush.Tick += (_, _) =>
+        {
+            if (!dirty) return;
+            dirty = false;
+            item.Thinking = thinking.ToString();
+            item.Text = Library.ExtractProposals(content.ToString()).Text;
+            if (thinkStart >= 0) item.ThinkSeconds = (thinkEnd >= 0 ? thinkEnd : clock.Elapsed.TotalSeconds) - thinkStart;
+        };
+        flush.Start();
+
+        int promptTokens = 0, answerTokens = 0;
+        try
+        {
+            await foreach (var chunk in OllamaChat.StreamAsync(model, turns, options, null, ct))
+            {
+                if (!string.IsNullOrEmpty(chunk.Thinking))
+                {
+                    if (thinkStart < 0) thinkStart = clock.Elapsed.TotalSeconds;
+                    thinking.Append(chunk.Thinking);
+                    Status = "Модель думає…";
+                }
+                if (!string.IsNullOrEmpty(chunk.Content))
+                {
+                    if (thinkStart >= 0 && thinkEnd < 0) thinkEnd = clock.Elapsed.TotalSeconds;
+                    content.Append(chunk.Content);
+                    Status = "";
+                }
+                dirty = true;
+                if (chunk.Done)
+                {
+                    promptTokens = chunk.PromptTokens;
+                    answerTokens = chunk.AnswerTokens;
+                    item.Stats = $"{model} · {chunk.TokensPerSecond:0} ток/с · {clock.Elapsed.TotalSeconds:0.0} с";
+                    if (chunk.TokensPerSecond > 0)
+                        SettingsStore.Update(s => s.MeasuredSpeed[model] = Math.Round(chunk.TokensPerSecond, 1));
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            item.Stats = $"{model} · зупинено";
+        }
+        catch (FriendlyException e)
+        {
+            item.Error = e.Message;
+        }
+        catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException)
+        {
+            item.Error = "Зв'язок з Ollama обірвався: " + e.Message;
+        }
+        finally
+        {
+            flush.Stop();
+            work.Dispose();
+            work = null;
+            Busy = false;
+            Status = "";
+        }
+
+        var (clean, skill, memory) = Library.ExtractProposals(content.ToString());
+        item.Thinking = thinking.ToString();
+        item.Text = clean;
+        if (thinkStart >= 0) item.ThinkSeconds = (thinkEnd >= 0 ? thinkEnd : clock.Elapsed.TotalSeconds) - thinkStart;
+        item.Streaming = false;
+        if (skill is { } s1) item.Proposals.Add(new Proposal(true, s1.Name, s1.Description, s1.Body));
+        if (memory is { Length: > 0 } fact) item.Proposals.Add(new Proposal(false, fact, "", fact));
+
+        if (clean.Length > 0 || thinking.Length > 0)
+        {
+            item.Commit();
+            conversation.Messages.Add(stored);
+            ChatStore.Save(conversation);
+        }
+        RegenerateCommand.NotifyCanExecuteChanged();
+        CompactConversationCommand.NotifyCanExecuteChanged();
+
+        if (promptTokens > 0)
+            UpdateMemory(instructionTokens, Math.Max(0, promptTokens - instructionTokens - fileTokens) + answerTokens, fileTokens);
+        else EstimateMemory();
+    }
+
+    async Task<object?> ThinkValueAsync(string model)
+    {
+        string mode = SettingsStore.Current.ThinkMode;
+        if (mode == "auto") return null;
+        var a = await OllamaChat.AbilitiesAsync(model);
+        if (!a.Thinking) return null;   // модель не міркує — нічого не надсилаємо (інакше Ollama відмовить)
+        if (mode == "off") return false;
+        if (a.ThinkLevels.Count > 0) return a.ThinkLevels.Contains(mode) ? mode : null;
+        return true;
+    }
+
+    /// <summary>Зібрати запит: інструкція (+ навички, пам'ять, уривки зі «Знань») і стільки історії, скільки влазить у пам'ять.</summary>
+    (List<ChatTurn> Turns, List<string> Sources, int Instruction, int Files) BuildTurns(IReadOnlyList<StoredMessage> history)
+    {
+        var settings = SettingsStore.Current;
+        var system = new StringBuilder(settings.SystemPrompt.Trim());
+        system.Append(Library.SystemAddon(settings.SkillProposals));
+        system.Append("\n\nСьогодні ").Append(DateTime.Now.ToString("d MMMM yyyy, dddd", new System.Globalization.CultureInfo("uk-UA"))).Append('.');
+
+        var sources = new List<string>();
+        int fileTokens = 0;
+        string lastUser = history.LastOrDefault(m => m.Role == "user")?.Content ?? "";
+        if (settings.UseKnowledge && lastUser.Length > 0 && KnowledgeIndex.HasDocuments)
+        {
+            var hits = KnowledgeIndex.Search(lastUser, 4);
+            if (hits.Count > 0)
+            {
+                var k = new StringBuilder("\n\nУривки з документів користувача. Якщо відповідаєш за ними — вкажи назву файлу в дужках. " +
+                                          "Якщо уривки не стосуються питання — ігноруй їх.\n");
+                for (int i = 0; i < hits.Count; i++)
+                    k.Append($"\n[{i + 1}] «{hits[i].Name}»:\n{hits[i].Text}\n");
+                system.Append(k);
+                fileTokens += Tokens(k.ToString());
+                sources.AddRange(hits.Select(h => h.File).Distinct(StringComparer.OrdinalIgnoreCase));
+            }
+        }
+
+        var systemText = system.ToString();
+        int instruction = Tokens(systemText) - fileTokens;
+        int budget = (int)(settings.ContextSize * 0.8) - instruction - fileTokens;
+
+        // Зі старих повідомлень беремо стільки, скільки влазить (останнє — завжди).
+        var picked = new List<ChatTurn>();
+        for (int i = history.Count - 1; i >= 0; i--)
+        {
+            var m = history[i];
+            ChatTurn turn = m.Role switch
+            {
+                "summary" => new ChatTurn("system", "Короткий переказ попередньої частини розмови:\n" + m.Content),
+                "user" => new ChatTurn("user", WithFiles(m)) { Images = m.Images },
+                _ => new ChatTurn("assistant", m.Content),
+            };
+            int cost = Tokens(turn.Content) + (m.Images?.Count ?? 0) * 600;
+            if (m.Files != null) fileTokens += m.Files.Sum(f => Tokens(f.Text));
+            if (picked.Count > 0 && cost > budget) break;
+            budget -= cost;
+            picked.Insert(0, turn);
+        }
+        picked.Insert(0, new ChatTurn("system", systemText));
+        return (picked, sources, instruction, fileTokens);
+    }
+
+    static string WithFiles(StoredMessage m)
+    {
+        if (m.Files is not { Count: > 0 }) return m.Content;
+        var sb = new StringBuilder(m.Content);
+        foreach (var f in m.Files)
+            sb.Append("\n\n--- Файл «").Append(f.Name).Append("» ---\n").Append(f.Text).Append("\n--- кінець файлу ---");
+        return sb.ToString();
+    }
+
+    /// <summary>Грубо: ≈ 3,5 символу на токен (для української — трохи менше, але як оцінка годиться).</summary>
+    public static int Tokens(string? text) => string.IsNullOrEmpty(text) ? 0 : (int)Math.Ceiling(text.Length / 3.3);
+
+    void EstimateMemory()
+    {
+        if (conversation == null || conversation.Messages.Count == 0)
+        {
+            UpdateMemory(0, 0);
+            return;
+        }
+        var (turns, _, instruction, files) = BuildTurns(conversation.Messages);
+        int messages = turns.Skip(1).Sum(t => Tokens(t.Content)) - files;
+        UpdateMemory(instruction, Math.Max(0, messages), files);
+    }
+
+    void UpdateMemory(int instruction, int messages, int files = 0) => MemoryChanged?.Invoke(instruction, messages, files);
+
+    // ═════════════ Дії з повідомленнями ═════════════
+
+    bool CanRegenerate() => !Busy && Messages.LastOrDefault()?.IsAssistant == true;
+
+    [RelayCommand(CanExecute = nameof(CanRegenerate))]
+    async Task RegenerateAsync()
+    {
+        if (conversation == null || Messages.LastOrDefault() is not { IsAssistant: true } last) return;
+        Messages.Remove(last);
+        conversation.Messages.Remove(last.Stored);
+        await AnswerAsync();
+    }
+
+    [RelayCommand]
+    static void Copy(MessageItem item)
+    {
+        try { Clipboard.SetText(item.Text); }
+        catch (System.Runtime.InteropServices.COMException) { /* буфер зайнятий іншою програмою */ }
+    }
+
+    /// <summary>Змінити своє повідомлення: текст повертається в поле вводу, а все після нього прибирається.</summary>
+    [RelayCommand]
+    void Edit(MessageItem item)
+    {
+        if (Busy || conversation == null || !item.IsUser) return;
+        int index = Messages.IndexOf(item);
+        if (index < 0) return;
+        Input = item.Text;
+        while (Messages.Count > index) Messages.RemoveAt(Messages.Count - 1);
+        conversation.Messages.RemoveRange(index, conversation.Messages.Count - index);
+        if (conversation.Messages.Count > 0) ChatStore.Save(conversation);
+        else ChatStore.Delete(conversation.Id);
+        EstimateMemory();
+    }
+
+    /// <summary>Гілка: новий чат з усім до цього повідомлення включно — можна спробувати інший напрям, не втрачаючи цей.</summary>
+    [RelayCommand]
+    void Branch(MessageItem item)
+    {
+        if (Busy || conversation == null) return;
+        int index = Messages.IndexOf(item);
+        if (index < 0) return;
+        var branch = ChatStore.Branch(conversation, Math.Min(index, conversation.Messages.Count - 1));
+        Open(branch.Id);
+        Notify?.Invoke("Створено гілку розмови — попередній чат залишився як був.", false);
+    }
+
+    [RelayCommand]
+    void ToggleThinking(MessageItem item) => item.ThinkingOpen = !item.ThinkingOpen;
+
+    // ═════════════ Навички й пам'ять ═════════════
+
+    [RelayCommand]
+    void AcceptProposal(Proposal p)
+    {
+        try
+        {
+            if (p.IsSkill)
+            {
+                Library.SaveSkill(p.Title, p.Description, p.Body);
+                p.Outcome = "Навичку збережено — модель використовуватиме її в усіх чатах.";
+            }
+            else
+            {
+                Library.Remember(p.Body);
+                p.Outcome = "Запам'ятала. Змінити чи видалити — «Промти» → «Про тебе».";
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Notify?.Invoke("Не вдалося зберегти: " + e.Message, true);
+        }
+    }
+
+    [RelayCommand]
+    static void RejectProposal(Proposal p) => p.Outcome = "Не зберігаю.";
+
+    // ═════════════ Вкладення ═════════════
+
+    public void AddFiles(IEnumerable<string> paths)
+    {
+        foreach (string path in paths)
+        {
+            try
+            {
+                if (Directory.Exists(path)) continue;
+                var info = new FileInfo(path);
+                if (TextExtractor.IsImage(path))
+                {
+                    if (info.Length > MaxImageBytes)
+                    {
+                        Notify?.Invoke($"«{info.Name}» завелике (понад 15 МБ).", true);
+                        continue;
+                    }
+                    string data = Convert.ToBase64String(File.ReadAllBytes(path));
+                    Attachments.Add(new PendingAttachment(info.Name, true, data, MessageItem.Thumbnail(data), 0));
+                }
+                else if (TextExtractor.CanRead(path))
+                {
+                    string? text = TextExtractor.Read(path, MaxFileChars);
+                    if (string.IsNullOrWhiteSpace(text))
+                    {
+                        Notify?.Invoke($"З «{info.Name}» не вдалося взяти текст (можливо, це скан без тексту).", true);
+                        continue;
+                    }
+                    Attachments.Add(new PendingAttachment(info.Name, false, text, null, text.Length));
+                }
+                else Notify?.Invoke($"«{info.Name}»: такий формат поки не підтримується. Можна текст, код, Word, PDF і картинки.", true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Notify?.Invoke("Не вдалося прочитати файл: " + e.Message, true);
+            }
+        }
+    }
+
+    /// <summary>Картинка з буфера обміну (Ctrl+V).</summary>
+    public void AddImage(BitmapSource image)
+    {
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(image));
+        using var ms = new MemoryStream();
+        encoder.Save(ms);
+        string data = Convert.ToBase64String(ms.ToArray());
+        Attachments.Add(new PendingAttachment($"Знімок {Attachments.Count + 1}.png", true, data, MessageItem.Thumbnail(data), 0));
+    }
+
+    [RelayCommand]
+    void RemoveAttachment(PendingAttachment a) => Attachments.Remove(a);
+
+    [RelayCommand]
+    void Attach()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Вкласти файли або фото",
+            Multiselect = true,
+            Filter = "Підтримувані|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.txt;*.md;*.pdf;*.docx;*.csv;*.json;*.xml;*.html;*.cs;*.py;*.js;*.ts;*.java;*.cpp;*.c;*.h;*.go;*.rs;*.sql;*.yaml;*.yml;*.log|Усі файли|*.*",
+        };
+        if (dialog.ShowDialog() == true) AddFiles(dialog.FileNames);
+    }
+
+    // ═════════════ Стискання розмови ═════════════
+
+    bool CanCompact() => !Busy && conversation != null && conversation.Messages.Count > 4;
+
+    /// <summary>Модель коротко переказує старі повідомлення; вони замінюються одним переказом, останні 4 — без змін.</summary>
+    [RelayCommand(CanExecute = nameof(CanCompact))]
+    public async Task CompactConversationAsync()
+    {
+        if (conversation == null || Model == null || conversation.Messages.Count <= 4) return;
+        var old = conversation.Messages.Take(conversation.Messages.Count - 4).ToList();
+        var transcript = new StringBuilder();
+        foreach (var m in old)
+            transcript.Append(m.Role switch { "user" => "Користувач", "summary" => "Попередній переказ", _ => "Асистент" })
+                .Append(": ").Append(WithFiles(m)).Append("\n\n");
+
+        Busy = true;
+        Status = "Стискаю розмову…";
+        try
+        {
+            string summary = await OllamaChat.CompleteAsync(Model,
+            [
+                new ChatTurn("system", "Ти стискаєш розмову, щоб звільнити пам'ять. Перекажи її стисло, але збережи все важливе: " +
+                                       "факти, рішення, імена, числа, код (коротко), домовленості й відкриті питання. Пиши українською, списком."),
+                new ChatTurn("user", transcript.ToString()),
+            ], new ChatOptions { ContextSize = SettingsStore.Current.ContextSize, Temperature = 0.2 });
+            if (summary.Length == 0) throw new FriendlyException("Модель повернула порожній переказ.");
+
+            conversation.Messages.RemoveRange(0, old.Count);
+            conversation.Messages.Insert(0, new StoredMessage { Role = "summary", Content = summary, Model = Model });
+            ChatStore.Save(conversation);
+            Messages.Clear();
+            foreach (var m in conversation.Messages) Messages.Add(new MessageItem(m));
+            EstimateMemory();
+            Notify?.Invoke($"Розмову стиснуто: {old.Count} повідомлень замінено коротким переказом.", false);
+        }
+        catch (FriendlyException e)
+        {
+            Notify?.Invoke("Не вдалося стиснути: " + e.Message, true);
+        }
+        catch (OperationCanceledException)
+        {
+            // Зупинено.
+        }
+        finally
+        {
+            Busy = false;
+            Status = "";
+        }
+    }
+
+    /// <summary>Вставити шаблон промту в поле вводу (зі значеннями змінних).</summary>
+    public void InsertPrompt(string text) => Input = string.IsNullOrWhiteSpace(Input) ? text : Input.TrimEnd() + "\n\n" + text;
+}

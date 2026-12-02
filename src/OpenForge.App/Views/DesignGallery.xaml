@@ -1,0 +1,386 @@
+<!-- Open Forge — демовікно дизайн-системи: усі кольори, шрифти й компоненти наживо, у світлій і темній темі.
+     Відкривається ключем /gallery; поки головне вікно будується — відкривається за замовчуванням. -->
+<shell:AppWindow x:Class="OpenForge.App.Views.DesignGallery"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:c="clr-namespace:OpenForge.App.Controls"
+                 xmlns:shell="clr-namespace:OpenForge.App.Shell"
+                 Title="Open Forge — дизайн-система" Width="1280" Height="860" MinWidth="760" MinHeight="520"
+                 WindowStartupLocation="CenterScreen">
+    <c:SheetHost x:Name="Sheets">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="260" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ═══ Бічне меню (напівпрозоре, під ним — Mica) ═══ -->
+            <Grid Background="{DynamicResource Brush.Sidebar}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="52" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                    <Image Source="pack://application:,,,/OpenForge;component/Assets/app.ico" Width="18" Height="18" Margin="0,0,8,0" />
+                    <TextBlock Text="Open Forge" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <TextBox Grid.Row="1" Style="{StaticResource TextBox.Search}" c:Field.Placeholder="Пошук" Margin="12,0,12,4" />
+
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Padding="8,0,8,0">
+                    <StackPanel>
+                        <c:TrackedText Text="Бібліотека" Style="{StaticResource Sidebar.Header}" />
+                        <ListBox Style="{StaticResource Sidebar.List}" SelectedIndex="0">
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <c:Icon Kind="MessageSquare" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,10,0" />
+                                    <TextBlock Text="Чати" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <c:Icon Kind="FolderCode" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,10,0" />
+                                    <TextBlock Text="Агент" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <c:Icon Kind="Columns3" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,10,0" />
+                                    <TextBlock Text="Порівняння" />
+                                </StackPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <StackPanel Orientation="Horizontal">
+                                    <c:Icon Kind="Package" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,10,0" />
+                                    <TextBlock Text="Моделі" />
+                                </StackPanel>
+                            </ListBoxItem>
+                        </ListBox>
+
+                        <c:TrackedText Text="Недавні" Style="{StaticResource Sidebar.Header}" />
+                        <ListBox Style="{StaticResource Sidebar.List}">
+                            <ListBoxItem>
+                                <TextBlock Text="План поїздки до Львова" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.TextSecondary}" />
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <TextBlock Text="Сайт для кав'ярні" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.TextSecondary}" />
+                            </ListBoxItem>
+                        </ListBox>
+
+                        <c:TrackedText Text="Пристрої" Style="{StaticResource Sidebar.Header}" />
+                        <ListBox Style="{StaticResource Sidebar.List}">
+                            <ListBoxItem>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="ADB" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                    <c:Icon Kind="Smartphone" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,10,0" />
+                                    <TextBlock Text="Pixel 7" />
+                                </DockPanel>
+                            </ListBoxItem>
+                            <ListBoxItem>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="COM5" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                    <c:Icon Kind="Microchip" Foreground="{DynamicResource Brush.Accent}" Margin="0,0,10,0" />
+                                    <TextBlock Text="ESP32" />
+                                </DockPanel>
+                            </ListBoxItem>
+                        </ListBox>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- Навантаження ПК і «Налаштування» внизу. -->
+                <StackPanel Grid.Row="3" Margin="18,8,16,12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="23 %" Style="{StaticResource Text.Numeric}" FontSize="11" />
+                        <TextBlock Text="Процесор" Style="{StaticResource Text.Caption}" />
+                    </DockPanel>
+                    <ProgressBar Value="23" Margin="0,4,0,8" />
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="5,1 / 8 ГБ" Style="{StaticResource Text.Numeric}" FontSize="11" />
+                        <TextBlock Text="Відеопам'ять" Style="{StaticResource Text.Caption}" />
+                    </DockPanel>
+                    <ProgressBar Value="64" Margin="0,4,0,10" Foreground="{DynamicResource Brush.Warning}" />
+                    <Button Style="{StaticResource Button.Ghost}" c:Ui.Icon="Settings" Content="Налаштування" HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Left" Margin="-10,0,-8,0" />
+                </StackPanel>
+            </Grid>
+
+            <!-- ═══ Основна область ═══ -->
+            <!-- Панель інструментів прозора (під нею Mica, як у macOS) — так видно й рідні кнопки вікна. -->
+            <Grid Grid.Column="1">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="52" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="1" Background="{DynamicResource Brush.ContentBg}" />
+
+                <!-- Панель інструментів, що зливається з заголовком вікна. -->
+                <DockPanel Margin="20,0,140,0">
+                    <c:SegmentedControl x:Name="ThemePicker" DockPanel.Dock="Right" VerticalAlignment="Center"
+                                        WindowChrome.IsHitTestVisibleInChrome="True" SelectionChanged="OnThemePicked">
+                        <c:SegmentedItem Content="Авто" />
+                        <c:SegmentedItem Content="Світла" />
+                        <c:SegmentedItem Content="Темна" />
+                    </c:SegmentedControl>
+                    <TextBlock Text="Дизайн-система" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" />
+                </DockPanel>
+                <Border Style="{StaticResource Divider}" VerticalAlignment="Bottom" />
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="40,28,40,48" MaxWidth="900" HorizontalAlignment="Left">
+
+                        <!-- Типографіка -->
+                        <TextBlock Text="Типографіка" Style="{StaticResource Text.LargeTitle}" />
+                        <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,20"
+                                   Text="Inter з запасним Segoe UI Variable; код — JetBrains Mono. Шкала за Human Interface Guidelines." />
+                        <c:Card>
+                            <StackPanel>
+                                <TextBlock Text="Великий заголовок · 28 Bold" Style="{StaticResource Text.LargeTitle}" />
+                                <TextBlock Text="Заголовок · 20 Semibold" Style="{StaticResource Text.Title}" Margin="0,8,0,0" />
+                                <TextBlock Text="Підзаголовок розділу · 15 Semibold" Style="{StaticResource Text.Headline}" Margin="0,8,0,0" />
+                                <TextBlock Style="{StaticResource Text.Body}" Margin="0,8,0,0"
+                                           Text="Основний текст · 14 Regular. Open Forge запускає нейромережі локально на твоєму ПК — без хмари, без підписок і без інтернету після завантаження моделі." />
+                                <TextBlock Text="Другорядний текст · 13 Regular — пояснення під налаштуваннями." Style="{StaticResource Text.Secondary}" Margin="0,8,0,0" />
+                                <TextBlock Text="Підпис · 11 Medium" Style="{StaticResource Text.Caption}" Margin="0,8,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <TextBlock Text="Табличні цифри:" Style="{StaticResource Text.Secondary}" Margin="0,0,8,0" />
+                                    <TextBlock x:Name="Counter" Text="42,7 ток/с · 1 111 · 8 888" Style="{StaticResource Text.Numeric}" />
+                                </StackPanel>
+                                <TextBlock Text="def hello(): print(&quot;Привіт, Open Forge!&quot;)  # JetBrains Mono" Style="{StaticResource Text.Mono}" Margin="0,12,0,0" />
+                                <TextBlock x:Name="FontCheck" Style="{StaticResource Text.Caption}" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </c:Card>
+
+                        <!-- Кольори -->
+                        <TextBlock Text="Кольори" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <WrapPanel x:Name="Swatches" />
+
+                        <!-- Кнопки -->
+                        <TextBlock Text="Кнопки" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <c:Card>
+                            <StackPanel>
+                                <WrapPanel>
+                                    <Button Style="{StaticResource Button.Primary}" Content="Головна дія" Margin="0,0,10,10" />
+                                    <Button Content="Звичайна" Margin="0,0,10,10" />
+                                    <Button Style="{StaticResource Button.Ghost}" c:Ui.Icon="Plus" Content="Новий чат" Margin="0,0,10,10" />
+                                    <Button Style="{StaticResource Button.Plain}" Content="Детальніше" Margin="0,0,10,10" />
+                                    <Button Style="{StaticResource Button.Destructive}" c:Ui.Icon="Trash2" Content="Видалити" Margin="0,0,10,10" />
+                                    <Button Content="Вимкнена" IsEnabled="False" Margin="0,0,10,10" />
+                                </WrapPanel>
+                                <WrapPanel VerticalAlignment="Center">
+                                    <Button Style="{StaticResource Button.Get}" Content="ОТРИМАТИ" Margin="0,0,14,0" />
+                                    <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Copy" ToolTip="Копіювати" Margin="0,0,4,0" />
+                                    <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Volume2" ToolTip="Слухати" Margin="0,0,4,0" />
+                                    <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="RefreshCw" ToolTip="Ще раз" Margin="0,0,4,0" />
+                                    <ToggleButton Style="{StaticResource Toggle.Icon}" c:Ui.Icon="PanelRight" ToolTip="Бічна панель" IsChecked="True" Margin="0,0,14,0" />
+                                    <Button Style="{StaticResource Button.Send}" ToolTip="Надіслати (Enter)" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </c:Card>
+
+                        <!-- Позначки -->
+                        <TextBlock Text="Позначки й статуси" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <c:Card>
+                            <StackPanel>
+                                <WrapPanel>
+                                    <c:Pill Tone="Purple" Text="Без цензури" Margin="0,0,8,8" />
+                                    <c:Pill Tone="Accent" Icon="Eye" Text="Бачить картинки" Margin="0,0,8,8" />
+                                    <c:Pill Tone="Purple" Icon="Sparkles" Text="Міркує" Margin="0,0,8,8" />
+                                    <c:Pill Tone="Teal" Icon="FileCode" Text="Код" Margin="0,0,8,8" />
+                                    <c:Pill Tone="Success" Text="Швидко на твоєму ПК" Margin="0,0,8,8" />
+                                    <c:Pill Tone="Warning" Text="Повільно — частина в RAM" Margin="0,0,8,8" />
+                                    <c:Pill Tone="Danger" Text="Не потягне твій ПК" Margin="0,0,8,8" />
+                                    <c:Pill Tone="Neutral" Text="8 ГБ" Margin="0,0,8,8" />
+                                </WrapPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <c:StatusDot Tone="Success" IsPulsing="True" VerticalAlignment="Center" />
+                                    <TextBlock Text="Агент працює · Створює index.html" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="4,0,24,0" />
+                                    <c:StatusDot Tone="Warning" VerticalAlignment="Center" />
+                                    <TextBlock Text="Ollama запускається" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="4,0,24,0" />
+                                    <c:StatusDot Tone="Danger" VerticalAlignment="Center" />
+                                    <TextBlock Text="Ollama не працює" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                                </StackPanel>
+                                <DockPanel Margin="0,16,0,0">
+                                    <TextBlock DockPanel.Dock="Right" Text="2,1 з 4,7 ГБ · ще ~3 хв" Style="{StaticResource Text.Numeric}" Margin="12,0,0,0" />
+                                    <ProgressBar x:Name="Download" Value="45" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <ProgressBar IsIndeterminate="True" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </c:Card>
+
+                        <!-- Перемикачі -->
+                        <TextBlock Text="Перемикачі" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <TextBlock Text="Думати" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <c:SegmentedControl SelectedIndex="1" Margin="0,0,24,0">
+                                <c:SegmentedItem Content="Вимкнено" />
+                                <c:SegmentedItem Content="Авто" />
+                                <c:SegmentedItem Content="Увімкнено" />
+                            </c:SegmentedControl>
+                            <TextBlock Text="GPT-OSS" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <c:SegmentedControl SelectedIndex="1">
+                                <c:SegmentedItem Content="Низький" />
+                                <c:SegmentedItem Content="Середній" />
+                                <c:SegmentedItem Content="Високий" />
+                            </c:SegmentedControl>
+                        </StackPanel>
+                        <!-- Група налаштувань як у «Налаштуваннях системи» macOS: рядки в одній картці з роздільниками. -->
+                        <c:Card Padding="0">
+                            <StackPanel>
+                                <c:ToggleSwitch Content="Сповіщення Windows" Description="Коли довга відповідь готова, а вікно згорнуте." IsChecked="True" Margin="16,12,16,12" />
+                                <Border Style="{StaticResource Divider}" Margin="16,0,0,0" />
+                                <c:ToggleSwitch Content="Доступ з телефона" Description="Веб-сторінка в домашній мережі, з паролем." Margin="16,12,16,12" />
+                                <Border Style="{StaticResource Divider}" Margin="16,0,0,0" />
+                                <DockPanel Margin="16,10,16,10">
+                                    <ComboBox DockPanel.Dock="Right" SelectedIndex="2" Width="170">
+                                        <ComboBoxItem Content="Мала · 4K" />
+                                        <ComboBoxItem Content="Середня · 8K" />
+                                        <ComboBoxItem Content="Велика · 16K" />
+                                        <ComboBoxItem Content="Найбільша · 32K" />
+                                    </ComboBox>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Пам'ять розмови" Style="{StaticResource Text.Body}" />
+                                        <TextBlock Text="≈ 25 сторінок тексту. Більше — розумніше, але повільніше." Style="{StaticResource Text.Secondary}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </StackPanel>
+                        </c:Card>
+
+                        <!-- Поля -->
+                        <TextBlock Text="Поля вводу" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <c:Card>
+                            <StackPanel>
+                                <TextBox c:Field.Placeholder="Назва проєкту" Margin="0,0,0,12" />
+                                <TextBox Style="{StaticResource TextBox.Search}" c:Field.Placeholder="Пошук у чатах" Margin="0,0,0,12" />
+                                <PasswordBox c:Field.Placeholder="Пароль для доступу з телефона" Margin="0,0,0,12" />
+                                <CheckBox Content="Qwen 3 8B" IsChecked="True" Margin="0,0,0,8" />
+                                <CheckBox Content="Gemma 3 12B" />
+                            </StackPanel>
+                        </c:Card>
+
+                        <!-- Чат -->
+                        <TextBlock Text="Чат" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <Border Background="{DynamicResource Brush.WindowBg}" CornerRadius="14" Padding="24">
+                            <StackPanel MaxWidth="760">
+                                <Border HorizontalAlignment="Right" Background="{DynamicResource Brush.Accent}" CornerRadius="18" Padding="14,9,14,10" MaxWidth="480">
+                                    <TextBlock Text="Як зробити простий таймер на Python?" Foreground="{DynamicResource Brush.OnAccent}" Style="{StaticResource Text.Body}" />
+                                </Border>
+                                <Button Style="{StaticResource Button.Plain}" HorizontalAlignment="Left" Margin="-6,16,0,4" Foreground="{DynamicResource Brush.Purple}"
+                                        c:Ui.Icon="Sparkles" c:Ui.IconSize="14" Content="Думав 12 с" />
+                                <TextBlock Style="{StaticResource Text.Body}" Text="Ось найкоротший варіант — модуль time і цикл зі зворотним відліком:" />
+                                <Border Background="{DynamicResource Brush.CodeBg}" CornerRadius="10" Margin="0,10,0,0" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1">
+                                    <StackPanel>
+                                        <DockPanel Margin="12,6,6,0">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" c:Ui.Icon="Copy" c:Ui.IconSize="13" Content="Копіювати"
+                                                    FontSize="12" MinHeight="24" Foreground="{DynamicResource Brush.TextSecondary}" />
+                                            <TextBlock Text="python" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource Text.Mono}" Margin="14,4,14,12" TextWrapping="NoWrap"
+                                                   Text="import time&#10;for s in range(10, 0, -1):&#10;    print(s)&#10;    time.sleep(1)" />
+                                    </StackPanel>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="-6,6,0,20">
+                                    <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Copy" c:Ui.IconSize="15" Width="28" Height="28" ToolTip="Копіювати" />
+                                    <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Volume2" c:Ui.IconSize="15" Width="28" Height="28" ToolTip="Слухати" />
+                                    <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="RefreshCw" c:Ui.IconSize="15" Width="28" Height="28" ToolTip="Ще раз" />
+                                    <TextBlock Text="Qwen 3 8B · 42 ток/с · 3,1 с" Style="{StaticResource Text.Numeric}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
+                                               Foreground="{DynamicResource Brush.TextTertiary}" />
+                                </StackPanel>
+
+                                <!-- Плаваюче поле вводу -->
+                                <c:Card Padding="14,12,10,10" CornerRadius="18">
+                                    <StackPanel>
+                                        <TextBox Style="{StaticResource TextBox.Bare}" c:Field.Placeholder="Напиши повідомлення або / для шаблонів" AcceptsReturn="True"
+                                                 MinHeight="24" MaxHeight="200" TextWrapping="Wrap" />
+                                        <DockPanel Margin="-4,8,0,0">
+                                            <Button DockPanel.Dock="Right" Style="{StaticResource Button.Send}" ToolTip="Надіслати (Enter)" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Plus" ToolTip="Вкласти файл або фото" />
+                                                <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Folder" ToolTip="Папка агента" />
+                                                <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Mic" ToolTip="Голосове введення" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </StackPanel>
+                                </c:Card>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Картка моделі -->
+                        <TextBlock Text="Картки (каталог моделей)" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <UniformGrid Columns="2">
+                            <c:Card IsInteractive="True" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Get}" Content="ОТРИМАТИ" VerticalAlignment="Top" />
+                                        <Border Width="44" Height="44" CornerRadius="11" Background="{DynamicResource Brush.Accent}" Margin="0,0,12,0">
+                                            <c:Icon Kind="Brain" Size="22" Foreground="{DynamicResource Brush.OnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Qwen 3 8B" Style="{StaticResource Text.Headline}" />
+                                            <TextBlock Text="Alibaba · 5,2 ГБ" Style="{StaticResource Text.Secondary}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,12,0,10"
+                                               Text="Розумна універсальна модель: добре пише українською, вміє міркувати й програмувати." />
+                                    <WrapPanel>
+                                        <c:Pill Tone="Purple" Icon="Sparkles" Text="Міркує" Margin="0,0,6,0" />
+                                        <c:Pill Tone="Teal" Text="Код" Margin="0,0,6,0" />
+                                        <c:Pill Tone="Success" Text="Швидко" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </c:Card>
+                            <c:Card IsInteractive="True" Margin="8,0,0,0">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" Content="Відкрити" VerticalAlignment="Top" Foreground="{DynamicResource Brush.Accent}" />
+                                        <Border Width="44" Height="44" CornerRadius="11" Background="{DynamicResource Brush.Purple}" Margin="0,0,12,0">
+                                            <c:Icon Kind="Sparkles" Size="22" Foreground="{DynamicResource Brush.OnAccent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Dolphin 3 8B" Style="{StaticResource Text.Headline}" />
+                                            <TextBlock Text="Встановлено · 4,9 ГБ" Style="{StaticResource Text.Secondary}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,12,0,10"
+                                               Text="Без відмов і моралізаторства — відповідає на будь-які питання." />
+                                    <WrapPanel>
+                                        <c:Pill Tone="Purple" Text="Без цензури" Margin="0,0,6,0" />
+                                        <c:Pill Tone="Warning" Text="Нормально" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </c:Card>
+                        </UniformGrid>
+
+                        <!-- Меню й аркуші -->
+                        <TextBlock Text="Меню й аркуші" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <StackPanel Orientation="Horizontal">
+                            <Button Content="Показати меню" c:Ui.Icon="Ellipsis" Click="OnShowMenu" Margin="0,0,10,0">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Перейменувати" c:Ui.Icon="Pencil" InputGestureText="F2" />
+                                        <MenuItem Header="Закріпити" c:Ui.Icon="Pin" />
+                                        <MenuItem Header="Кольорова мітка" c:Ui.Icon="Tag">
+                                            <MenuItem Header="Синя" IsCheckable="True" IsChecked="True" />
+                                            <MenuItem Header="Зелена" IsCheckable="True" />
+                                            <MenuItem Header="Фіолетова" IsCheckable="True" />
+                                        </MenuItem>
+                                        <MenuItem Header="Експорт" c:Ui.Icon="Share" />
+                                        <Separator />
+                                        <MenuItem Header="Видалити" c:Ui.Icon="Trash2" Style="{StaticResource MenuItem.Destructive}" InputGestureText="Del" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button Style="{StaticResource Button.Primary}" Content="Відкрити аркуш" Click="OnShowSheet" />
+                            <TextBlock x:Name="SheetResult" Style="{StaticResource Text.Secondary}" VerticalAlignment="Center" Margin="14,0,0,0" />
+                        </StackPanel>
+
+                        <!-- Іконки -->
+                        <TextBlock Text="Іконки (Lucide, лінія 1.5)" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
+                        <WrapPanel x:Name="IconGrid" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </c:SheetHost>
+</shell:AppWindow>

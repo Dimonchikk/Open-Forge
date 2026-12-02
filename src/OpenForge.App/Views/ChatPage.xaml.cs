@@ -1,0 +1,158 @@
+// Open Forge — поведінка сторінки чату: Enter надсилає, Shift+Enter — новий рядок, «/» відкриває шаблони,
+// Ctrl+V вставляє картинку, файли можна перетягнути; стрічка сама прокручується вниз, поки ти сам не відгорнеш угору.
+using System.Collections.Specialized;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using OpenForge.App.Chat;
+using OpenForge.App.Controls;
+using OpenForge.Core.Chat;
+
+namespace OpenForge.App.Views;
+
+public partial class ChatPage : UserControl
+{
+    bool stickToBottom = true;
+
+    public ChatPage()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is ChatViewModel old) old.Messages.CollectionChanged -= OnMessagesChanged;
+            if (e.NewValue is ChatViewModel vm) vm.Messages.CollectionChanged += OnMessagesChanged;
+        };
+        IsVisibleChanged += async (_, e) =>
+        {
+            if (e.NewValue is not true || Vm is not { } vm) return;
+            await vm.RefreshModelsAsync();
+            Dispatcher.BeginInvoke(() => InputBox.Focus(), System.Windows.Threading.DispatcherPriority.Input);
+        };
+        Drop += OnDrop;
+        DragOver += (_, e) =>
+        {
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+    }
+
+    ChatViewModel? Vm => DataContext as ChatViewModel;
+
+    /// <summary>Поставити курсор у поле вводу (після «Новий чат»).</summary>
+    public void FocusInput() => Dispatcher.BeginInvoke(() =>
+    {
+        InputBox.Focus();
+        InputBox.CaretIndex = InputBox.Text.Length;
+    }, System.Windows.Threading.DispatcherPriority.Input);
+
+    // ── Прокрутка ──
+
+    void OnMessagesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        // Нове повідомлення або відкрито інший чат — униз.
+        stickToBottom = true;
+        Dispatcher.BeginInvoke(() => Scroller.ScrollToEnd(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    void OnScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.ExtentHeightChange == 0)
+        {
+            // Прокрутив сам: якщо майже внизу — знову «прилипаємо».
+            stickToBottom = Scroller.VerticalOffset >= Scroller.ScrollableHeight - 24;
+        }
+        else if (stickToBottom)
+        {
+            Scroller.ScrollToVerticalOffset(Scroller.ExtentHeight);
+        }
+    }
+
+    // ── Поле вводу ──
+
+    async void OnInputKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            if (vm.SendCommand.CanExecute(null)) await vm.SendCommand.ExecuteAsync(null);
+            return;
+        }
+        if (e.Key == Key.Escape && vm.Busy)
+        {
+            e.Handled = true;
+            vm.Stop();
+            return;
+        }
+        if (e.Key == Key.V && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            if (Clipboard.ContainsImage() && Clipboard.GetImage() is { } image)
+            {
+                e.Handled = true;
+                vm.AddImage(image);
+            }
+            else if (Clipboard.ContainsFileDropList())
+            {
+                e.Handled = true;
+                vm.AddFiles(Clipboard.GetFileDropList().Cast<string>());
+            }
+            return;
+        }
+    }
+
+    /// <summary>«/» у порожньому полі — шаблони промтів (перевіряємо символ, тож працює в будь-якій розкладці).</summary>
+    async void OnInputText(object sender, TextCompositionEventArgs e)
+    {
+        if (e.Text == "/" && InputBox.Text.Length == 0)
+        {
+            e.Handled = true;
+            await ShowPromptsAsync();
+        }
+    }
+    void OnPrompts(object sender, RoutedEventArgs e) => _ = ShowPromptsAsync();
+
+    async Task ShowPromptsAsync()
+    {
+        if (Vm is not { } vm || SheetHost.For(this) is not { } sheets) return;
+        if (await sheets.Show(new PromptPickerSheet(Library.Prompts()), 560) is string text && text.Length > 0)
+        {
+            vm.InsertPrompt(text);
+            FocusInput();
+        }
+    }
+
+    void OnSuggestion(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Content: string text } && Vm is { } vm)
+        {
+            vm.Input = text;
+            FocusInput();
+        }
+    }
+
+    void OnDrop(object sender, DragEventArgs e)
+    {
+        if (Vm is { } vm && e.Data.GetData(DataFormats.FileDrop) is string[] files) vm.AddFiles(files);
+    }
+
+    // ── Джерела й навички ──
+
+    void OnOpenSource(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string path } && File.Exists(path)) Launcher.Open(path);
+    }
+
+    async void OnEditProposal(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: Proposal p } || SheetHost.For(this) is not { } sheets || Vm is not { } vm) return;
+        var sheet = new SkillSheet(p.Title, p.Description, p.Body);
+        if (await sheets.Show(sheet, 620) is true)
+        {
+            p.Title = sheet.SkillName;
+            p.Description = sheet.SkillDescription;
+            p.Body = sheet.SkillBody;
+            vm.AcceptProposalCommand.Execute(p);
+        }
+    }
+}
