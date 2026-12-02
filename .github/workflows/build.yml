@@ -1,7 +1,7 @@
-# Open Forge 3 — автоматичне збирання на GitHub (WPF / .NET 8, один файл OpenForge.exe з .NET усередині).
+# Open Forge — автоматичне збирання на GitHub (WPF / .NET 8, один файл OpenForge.exe з .NET усередині).
 # Вкладка Actions → «Збирання» → «Run workflow» (гілку обери вгорі):
 # • поле «Версія» порожнє — пробне збирання, файл з'явиться внизу сторінки запуску в «Artifacts»;
-# • у полі «Версія» число (наприклад 3.0.0) — GitHub створить ЧЕРНЕТКУ релізу з описом із CHANGES.md.
+# • у полі «Версія» число (наприклад 2.13) — GitHub створить ЧЕРНЕТКУ релізу з описом із CHANGES.md.
 # Також збирається сам після кожного push у гілку v3-apple — щоб одразу бачити помилки.
 name: Збирання
 
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Версія для релізу (наприклад 3.0.0). Порожньо — лише пробне збирання.'
+        description: 'Версія для релізу (наприклад 2.13). Порожньо — лише пробне збирання.'
         required: false
         default: ''
 
@@ -55,11 +55,13 @@ jobs:
           NOTES=$(awk -v v="## $VER" '{sub(/\r$/,"")} $0==v{f=1;next} /^## /{if(f)exit} f' CHANGES.md | sed '/./,$!d')
           [ -z "$NOTES" ] && NOTES="Open Forge $VER для Windows 10 і 11."
           printf '%s\n\nЗавантаж OpenForge.exe нижче й запусти — встановлювати нічого не треба.\n' "$NOTES" > notes.md
+          # Версії 2.x оновлюються, завантажуючи OpenForge-setup.exe, — кладемо той самий файл і під цією назвою.
+          cp publish/OpenForge.exe publish/OpenForge-setup.exe
           if gh release view "$TAG" >/dev/null 2>&1; then
             if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" ]; then
               gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file notes.md
             fi
-            gh release upload "$TAG" publish/OpenForge.exe --clobber
+            gh release upload "$TAG" publish/OpenForge.exe publish/OpenForge-setup.exe --clobber
           else
-            gh release create "$TAG" publish/OpenForge.exe --draft --target "$GITHUB_SHA" --title "Open Forge $VER" --notes-file notes.md
+            gh release create "$TAG" publish/OpenForge.exe publish/OpenForge-setup.exe --draft --target "$GITHUB_SHA" --title "Open Forge $VER" --notes-file notes.md
           fi

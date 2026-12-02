@@ -1,4 +1,4 @@
-﻿# Open Forge 3 — збирання в один файл OpenForge.exe (уже з .NET усередині — нічого доставляти не треба).
+﻿# Open Forge — збирання в один файл OpenForge.exe (уже з .NET усередині — нічого доставляти не треба).
 # Запуск:  powershell -ExecutionPolicy Bypass -File build.ps1
 # Потрібен .NET 8 SDK. Якщо його немає, скрипт поставить його в папку користувача (без прав адміністратора).
 $ErrorActionPreference = 'Stop'

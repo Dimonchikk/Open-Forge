@@ -1,7 +1,7 @@
 <!-- Open Forge — спільні налаштування для всіх проєктів. Номер версії — лише тут. -->
 <Project>
   <PropertyGroup>
-    <Version>3.0.0</Version>
+    <Version>2.13</Version>
     <Product>Open Forge</Product>
     <Company>Дмитро Бричнік</Company>
     <Copyright>© 2026 Дмитро Бричнік</Copyright>
