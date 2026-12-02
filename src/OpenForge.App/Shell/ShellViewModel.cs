@@ -105,7 +105,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [RelayCommand]
     void NewItem()
     {
-        if (IsCodeMode) Page = Page.Code;
+        // «Новий проєкт»: обрати папку (раніше кнопка лише перемикала розділ і нічого не відбувалось).
+        if (IsCodeMode) PickProject();
         else Chat.NewChat();
         NewItemDone?.Invoke();
     }

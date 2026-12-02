@@ -1,0 +1,152 @@
+// Open Forge — «Промти»: бібліотека шаблонів зі змінними на кшталт {мова} і {текст}.
+// Створити, змінити, видалити, а «Використати» відкриває чат: якщо в шаблоні є змінні — спершу питає їх значення.
+using System.Windows;
+using System.Windows.Controls;
+using OpenForge.App.Controls;
+using OpenForge.App.Shell;
+using OpenForge.Core.Chat;
+
+namespace OpenForge.App.Views;
+
+public sealed class PromptsPage : UserControl
+{
+    readonly ShellViewModel vm;
+    readonly StackPanel list = new();
+    readonly TextBox search = new() { MinWidth = 220 };
+
+    public PromptsPage(ShellViewModel vm)
+    {
+        this.vm = vm;
+        var root = Kit.Page("Промти", "Збережені шаблони. У полі вводу чату набери «/», щоб вставити шаблон; змінні в {фігурних дужках} програма спитає перед вставкою.",
+            out var body, Kit.Button("Новий шаблон", "Plus", "Button.Primary", () => _ = EditAsync(null)));
+        search.SetResourceReference(StyleProperty, "TextBox.Search");
+        Field.SetPlaceholder(search, "Пошук у шаблонах");
+        search.Margin = new Thickness(0, 12, 0, 4);
+        search.TextChanged += (_, _) => Fill();
+        body.Children.Add(search);
+        body.Children.Add(list);
+        Content = root;
+        Library.Changed += OnLibraryChanged;
+        Unloaded += (_, _) => Library.Changed -= OnLibraryChanged;
+        Loaded += (_, _) => { Library.Changed -= OnLibraryChanged; Library.Changed += OnLibraryChanged; Fill(); };
+    }
+
+    void OnLibraryChanged() => Dispatcher.BeginInvoke(Fill);
+
+    void Fill()
+    {
+        list.Children.Clear();
+        var all = Library.Prompts();
+        string q = search.Text.Trim();
+        var shown = all.Where(p => q.Length == 0 || p.Title.Contains(q, StringComparison.CurrentCultureIgnoreCase)
+                                                  || p.Text.Contains(q, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        if (all.Count == 0)
+        {
+            list.Children.Add(Kit.Empty(Tone.Warning, "Library", "Шаблонів ще немає",
+                "Збережи запит, яким користуєшся часто, — наприклад «Переклади на {мова}: {текст}».",
+                Kit.Button("Новий шаблон", "Plus", "Button.Primary", () => _ = EditAsync(null))));
+            return;
+        }
+        if (shown.Count == 0)
+        {
+            var none = Kit.Text("Нічого не знайдено.", "Text.Secondary");
+            none.Margin = new Thickness(2, 12, 0, 0);
+            list.Children.Add(none);
+            return;
+        }
+
+        list.Children.Add(Kit.Section($"Шаблони · {shown.Count}", Tone.Warning, "Library"));
+        foreach (var p in shown)
+        {
+            var card = new StackPanel { Margin = new Thickness(16, 12, 12, 12) };
+            var head = new DockPanel();
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+            actions.Children.Add(Kit.Button("Використати", "Send", "Button.Primary", () => _ = UseAsync(p)));
+            var edit = Kit.IconButton("Pencil", "Змінити", () => _ = EditAsync(p));
+            edit.Margin = new Thickness(6, 0, 0, 0);
+            actions.Children.Add(edit);
+            var del = Kit.IconButton("Trash2", "Видалити", () => _ = DeleteAsync(p));
+            del.Margin = new Thickness(2, 0, 0, 0);
+            actions.Children.Add(del);
+            DockPanel.SetDock(actions, Dock.Right);
+            head.Children.Add(actions);
+            head.Children.Add(Kit.Text(p.Title, "Text.Headline", wrap: false));
+            card.Children.Add(head);
+
+            var preview = Kit.Text(p.Text.Length > 260 ? p.Text[..260] + "…" : p.Text, "Text.Secondary");
+            preview.Margin = new Thickness(0, 6, 0, 0);
+            preview.MaxHeight = 60;
+            card.Children.Add(preview);
+
+            if (p.Variables.Count > 0)
+            {
+                var pills = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+                foreach (string v in p.Variables)
+                    pills.Children.Add(new Pill { Tone = Tone.Warning, Text = "{" + v + "}", Margin = new Thickness(0, 0, 6, 0) });
+                card.Children.Add(pills);
+            }
+            list.Children.Add(Kit.Card(card));
+        }
+    }
+
+    /// <summary>Вставити шаблон у чат (зі змінними — через аркуш вибору, який питає значення).</summary>
+    async Task UseAsync(PromptTemplate p)
+    {
+        string text = p.Text;
+        if (p.Variables.Count > 0)
+        {
+            if (SheetHost.For(this) is not { } sheets) return;
+            if (await sheets.Show(new PromptPickerSheet([p]), 560) is not string filled || filled.Length == 0) return;
+            text = filled;
+        }
+        vm.ModeIndex = 0;
+        vm.Page = Page.Chat;
+        vm.Chat.InsertPrompt(text);
+    }
+
+    async Task EditAsync(PromptTemplate? existing)
+    {
+        if (SheetHost.For(this) is not { } sheets) return;
+        var title = new TextBox { Text = existing?.Title ?? "" };
+        Field.SetPlaceholder(title, "Назва, наприклад «Переклад»");
+        var text = Kit.Area(existing?.Text ?? "", 180);
+        Field.SetPlaceholder(text, "Текст шаблону. Змінні — у фігурних дужках: {мова}, {текст}");
+
+        var panel = new StackPanel();
+        panel.Children.Add(Kit.Text(existing == null ? "Новий шаблон" : "Змінити шаблон", "Text.Title"));
+        var hint = Kit.Text("Змінні в {фігурних дужках} програма спитає щоразу перед вставкою в чат.", "Text.Secondary");
+        hint.Margin = new Thickness(0, 6, 0, 14);
+        panel.Children.Add(hint);
+        panel.Children.Add(title);
+        text.Margin = new Thickness(0, 10, 0, 0);
+        panel.Children.Add(text);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        var cancel = Kit.Button("Скасувати", click: () => sheets.Close(null));
+        cancel.IsCancel = true;
+        cancel.Margin = new Thickness(0, 0, 8, 0);
+        var save = Kit.Button("Зберегти", style: "Button.Primary", click: () =>
+        {
+            if (title.Text.Trim().Length == 0 || text.Text.Trim().Length == 0) return;
+            sheets.Close(true);
+        });
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(save);
+        panel.Children.Add(buttons);
+        panel.Loaded += (_, _) => title.Focus();
+
+        if (await sheets.Show(panel, 560) is not true) return;
+        var all = Library.Prompts();
+        int index = existing == null ? -1 : all.FindIndex(x => x.Title == existing.Title && x.Text == existing.Text);
+        var item = new PromptTemplate { Title = title.Text.Trim(), Text = text.Text.Trim() };
+        if (index >= 0) all[index] = item; else all.Add(item);
+        Library.SavePrompts(all);
+    }
+
+    async Task DeleteAsync(PromptTemplate p)
+    {
+        if (!await ConfirmSheet.AskAsync(this, $"Видалити «{p.Title}»?", "Шаблон буде видалено з бібліотеки.", "Видалити", destructive: true)) return;
+        var all = Library.Prompts();
+        all.RemoveAll(x => x.Title == p.Title && x.Text == p.Text);
+        Library.SavePrompts(all);
+    }
+}
