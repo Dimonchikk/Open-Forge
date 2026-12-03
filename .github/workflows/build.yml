@@ -43,11 +43,11 @@ jobs:
         if: steps.compile.outcome == 'failure'
         shell: bash
         run: |
-          echo "BUILD_FAILED" 
           {
             echo "## ❌ Пробне збирання не вдалося"
             echo '```'
-            grep -E "error [A-Z]+[0-9]+" build.log | sed 's/ \[.*csproj\]//' | sort -u | head -40
+            # build.log з PowerShell 5 — у UTF-16, тому спершу прибираємо нульові байти
+            tr -d '\000\r' < build.log | grep -aE "error [A-Z]+[0-9]+" | sed 's/ \[.*csproj\]//' | sort -u | head -40 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
