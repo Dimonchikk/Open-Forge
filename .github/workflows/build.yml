@@ -2,12 +2,11 @@
 # Вкладка Actions → «Збирання» → «Run workflow» (гілку обери вгорі):
 # • поле «Версія» порожнє — пробне збирання, файл з'явиться внизу сторінки запуску в «Artifacts»;
 # • у полі «Версія» число (наприклад 2.13) — GitHub створить ЧЕРНЕТКУ релізу з описом із CHANGES.md.
-# Також збирається сам після кожного push у гілку v3-apple — щоб одразу бачити помилки.
+# Пробне збирання (порожня версія) не позначається як «впало» навіть з помилками в коді — помилки видно в підсумку запуску,
+# тож GitHub не шле листів «Run failed» про проміжні перевірки. Збирання релізу з помилкою падає як завжди.
 name: Збирання
 
 on:
-  push:
-    branches: [v3-apple]
   workflow_dispatch:
     inputs:
       version:
@@ -17,6 +16,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build:
@@ -29,13 +31,28 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Зібрати OpenForge.exe
+        id: compile
+        continue-on-error: ${{ inputs.version == '' }}
         shell: powershell
         run: |
-          ./build.ps1
+          ./build.ps1 *>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-Item "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" | Select-Object Name, Length
 
+      - name: Помилки збирання
+        if: steps.compile.outcome == 'failure'
+        shell: bash
+        run: |
+          echo "BUILD_FAILED" 
+          {
+            echo "## ❌ Пробне збирання не вдалося"
+            echo '```'
+            grep -E "error [A-Z]+[0-9]+" build.log | sed 's/ \[.*csproj\]//' | sort -u | head -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Зберегти файл
+        if: steps.compile.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: OpenForge
