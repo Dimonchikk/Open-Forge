@@ -4,19 +4,20 @@
 
 # Open Forge
 
-**Нейромережі прямо на твоєму ПК.**<br>
-Чат, агент, що сам пише й тестує проєкти, порівняння моделей і каталог з 134 моделей —<br>
-у звичайному Windows-застосунку поверх [Ollama](https://ollama.com). Без хмари, без підписок, без інтернету після завантаження моделі.
+**Нейромережі прямо на твоєму ПК — без хмари й підписок.**<br>
+Чат, агент, що сам пише й тестує проєкти, порівняння моделей і каталог моделей поверх [Ollama](https://ollama.com).<br>
+Один інсталятор: обираєш папку — і програма, моделі й чати лежать в одному місці.<br>
+Після завантаження моделі все працює без інтернету — розмови й файли нікуди не потрапляють.
 
-[![Build](https://img.shields.io/github/actions/workflow/status/Dimonchikk/Open-Forge/build.yml?label=Build&logo=github)](https://github.com/Dimonchikk/Open-Forge/actions)
-[![Release](https://img.shields.io/github/v/release/Dimonchikk/Open-Forge?label=Release&color=7c3aed)](https://github.com/Dimonchikk/Open-Forge/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/Dimonchikk/Open-Forge/build.yml?branch=v3-apple&label=Build&logo=github)](https://github.com/Dimonchikk/Open-Forge/actions)
+[![Release](https://img.shields.io/github/v/release/Dimonchikk/Open-Forge?label=Release&color=3fb950)](https://github.com/Dimonchikk/Open-Forge/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-3fb950)](LICENSE)
-[![Windows](https://img.shields.io/badge/Windows-10%2F11-0078d4?logo=windows&logoColor=white)](https://github.com/Dimonchikk/Open-Forge/releases/latest)
-[![.NET Framework](https://img.shields.io/badge/.NET%20Framework-4-512bd4?logo=dotnet&logoColor=white)](#як-зібрати)
-[![Ollama](https://img.shields.io/badge/Ollama-0.4%2B-111111?logo=ollama&logoColor=white)](https://ollama.com)
-[![Models](https://img.shields.io/badge/Моделей-134-f97316)](#можливості)
+[![Завантажень](https://img.shields.io/github/downloads/Dimonchikk/Open-Forge/total?label=Завантажень&color=3fb950)](https://github.com/Dimonchikk/Open-Forge/releases)
+[![Windows](https://img.shields.io/badge/Windows-10%2F11-0078d4)](https://github.com/Dimonchikk/Open-Forge/releases/latest)
+[![C#](https://img.shields.io/badge/C%23-.NET%208-512bd4?logo=dotnet&logoColor=white)](#збірка)
+[![Розмір](https://img.shields.io/badge/Розмір-~72%20МБ-e5534b)](https://github.com/Dimonchikk/Open-Forge/releases/latest)
 
-### [⬇️ Завантажити останню версію](https://github.com/Dimonchikk/Open-Forge/releases/latest) · [Можливості](#можливості) · [Як зібрати](#як-зібрати) · [Сайт](https://dimonchikk.github.io/Open-Forge/) · [Що нового](CHANGES.md)
+### [⬇️ Завантажити останній реліз](https://github.com/Dimonchikk/Open-Forge/releases/latest) · [Встановлення](#встановлення) · [Можливості](#можливості) · [Збірка](#збірка) · [Сайт](https://dimonchikk.github.io/Open-Forge/)
 
 <hr>
 
@@ -88,48 +89,49 @@
 
 ### 💬 Розмова
 - Чат зі стрімінгом, таблицями, кодом і «Думками моделі» — перемикач «Думати» для моделей, що вміють міркувати
-- Повідомлення можна редагувати, видаляти й перегенерувати, відповіді — слухати вголос
 - Фото, скріншоти й файли: PDF, Word, текст і код (кнопка, Ctrl+V або перетягування)
-- Історія чатів з пошуком; чернетка й папка агента — окремі для кожного чату
+- **Промти** — бібліотека шаблонів зі змінними `{мова}`, `{текст}`; у чаті вставляються через «/»
+- **Знання** — підключи папки з документами, і модель шукатиме відповіді в них, показуючи, з якого файлу взяла
+- Історія чатів з пошуком і швидкий пошук по всій програмі (Ctrl+K)
 
-### 🤖 Агент
+### 🤖 Агент («Код»)
 - Працює в обраній папці: створює файли, запускає команди й програми
-- Сам натискає кнопки у вікнах програм і фотографує кожен крок — тестує, як людина
+- Сам натискає кнопки у вікнах своїх програм і фотографує кожен крок — тестує, як людина
 - Не здає «зразок»: помічає заглушки замість коду й перевіряє, що проєкт запускається
-- Бічна панель «Прогрес» як у Claude: кроки, створені файли, скріншоти, модель і пам'ять розмови
 - Три рівні дозволів: «Питати завжди», «Авто» (файли сам, команди й видалення — з твого дозволу) і «Повний доступ»
+- Не виходить за межі папки й не чіпає вікна, які були відкриті до нього; «продовжуй» — продовжити з того місця
 
 ### 📦 Моделі
-- Каталог із 134 моделей: чат, код, зображення, міркування, переклад, швидкі — звичайні й без цензури
-- Сила 1–10, потрібна пам'ять і позначка, чи потягне твій ПК
-- Завантаження й видалення в один клік; розділ «Hugging Face» для моделей, яких немає в Ollama
-- Порівняння до трьох моделей поруч
+- Каталог: чат, код, зображення, міркування, переклад — звичайні й без цензури, сила 1–10 і позначка, чи потягне твій ПК
+- Будь-яка модель за назвою з ollama.com або посиланням Hugging Face (`hf.co/…`)
+- **Знайти на дисках** — шукає моделі Ollama й файли `.gguf` на C:, D: … (і ті, що ставились без програми) та переносить їх у папку Open Forge
+- **Порівняння** — одне питання до трьох моделей поруч, зі швидкістю й часом кожної
 
 ### 🖥 ПК і пристрої
-- Кнопка Ollama: запустити, перезапустити або зупинити прямо з програми
-- Навантаження процесора, пам'яті й відеокарти в боковому меню
-- Пристрої: Android, iPhone, плати ESP32, Arduino, Raspberry Pi Pico, STM32 — з режимом і COM-портом
+- Ollama: встановити, запустити, перезапустити чи зупинити прямо з програми
+- **Пристрої** — Android, iPhone, ESP32, Arduino, Raspberry Pi Pico, STM32 з'являються самі; Android можна перезавантажити в Recovery / Fastboot
+- Повне видалення з «Налаштувань»: програма, дані, моделі й Ollama — що обереш
 - Світла й темна тема, як у Windows
 
-## Швидкий старт
+## Встановлення
 
-1. Встанови [Ollama](https://ollama.com/download).
-2. Завантаж `OpenForge-setup.exe` з [останнього релізу](https://github.com/Dimonchikk/Open-Forge/releases/latest) і запусти — права адміністратора не потрібні.
-3. У розділі «Моделі» обери модель з зеленою позначкою (вона швидко працюватиме на твоєму ПК) і натисни «Завантажити».
-4. Пиши в чат. Щоб модель сама робила проєкт, натисни кнопку з папкою біля поля вводу й обери папку.
+1. Завантаж `OpenForge-setup.exe` з [останнього релізу](https://github.com/Dimonchikk/Open-Forge/releases/latest) і запусти.
+2. Обери папку, де лежатимуть програма, моделі й чати (наприклад, `D:\Open Forge`), і натисни «Встановити». Права адміністратора не потрібні.
+3. Якщо Ollama ще немає — програма запропонує встановити її сама.
+4. У «Моделях» обери модель із зеленою позначкою (вона швидко працюватиме на твоєму ПК) і натисни «Отримати». Уже завантажені раніше моделі знайде кнопка «Знайти на дисках».
 
-**Вимоги:** Windows 10 або 11, Ollama. Для моделей 7–9B вистачить 16 ГБ оперативної пам'яті; відеокарта з 8 ГБ і більше робить їх у рази швидшими.
+**Вимоги:** Windows 10 або 11 (64-біт). Для моделей 7–9B вистачить 16 ГБ оперативної пам'яті; відеокарта з 8 ГБ і більше робить їх у рази швидшими.
 
-## Як зібрати
+Щоб оновитись, завантаж новий `OpenForge-setup.exe` і запусти: він оновить програму, а моделі й чати залишаться. Що змінилось — у [CHANGES.md](CHANGES.md).
 
-Код — C# 5 / .NET Framework 4 / WinForms, без сторонніх бібліотек.
+## Збірка
 
-- Локально на Windows: подвійний клік по `src/build.bat` — з'являться `src/OpenForge.exe` і `src/OpenForge-setup.exe`.
+Код — C# / .NET 8 / WPF, гілка [`v3-apple`](https://github.com/Dimonchikk/Open-Forge/tree/v3-apple).
+
+- Локально на Windows з .NET 8 SDK: `./build.ps1` — з'явиться один файл `publish/OpenForge.exe`, якому не потрібен встановлений .NET.
 - На GitHub: Actions → «Збирання» → «Run workflow». З номером версії створюється чернетка релізу з `CHANGES.md`.
 
-Інсталятор — це та сама програма під назвою з `setup`: ставить себе в `%LOCALAPPDATA%\Programs\OpenForge` без прав адміністратора.
-
-Остання версія на Python — у гілці `python-legacy`.
+Попередня версія (WinForms, .NET Framework 4) — у гілці `main`, на Python — у `python-legacy`.
 
 ## Ліцензія
 
