@@ -121,12 +121,30 @@ public static class ModelDownloader
         await UploadAsync(file, digest, progress, ct).ConfigureAwait(false);
 
         progress.Report(new PullProgress("Створюю модель", 0, 0));
+        await CreateAsync(model, Path.GetFileName(file), digest, ct).ConfigureAwait(false);
+        try { File.Delete(file); }   // в Ollama тепер своя копія
+        catch (IOException) { }
+        progress.Report(new PullProgress("Готово", 1, 1));
+    }
+
+    /// <summary>Додати в Ollama файл .gguf, що вже лежить на диску (Ollama робить собі копію, сам файл лишається).</summary>
+    public static async Task ImportLocalGgufAsync(string model, string file, IProgress<PullProgress> progress, CancellationToken ct)
+    {
+        string digest = await Sha256Async(file, progress, ct).ConfigureAwait(false);
+        await UploadAsync(file, digest, progress, ct).ConfigureAwait(false);
+        progress.Report(new PullProgress("Створюю модель", 0, 0));
+        await CreateAsync(model, Path.GetFileName(file), digest, ct).ConfigureAwait(false);
+        progress.Report(new PullProgress("Готово", 1, 1));
+    }
+
+    static async Task CreateAsync(string model, string fileName, string digest, CancellationToken ct)
+    {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/create")
         {
             Content = JsonContent.Create(new Dictionary<string, object>
             {
                 ["model"] = model,
-                ["files"] = new Dictionary<string, string> { [Path.GetFileName(file)] = digest },
+                ["files"] = new Dictionary<string, string> { [fileName] = digest },
                 ["stream"] = false,
             }),
         };
@@ -136,9 +154,6 @@ public static class ModelDownloader
             if (!response.IsSuccessStatusCode || text.Contains("\"error\"", StringComparison.Ordinal))
                 throw new FriendlyException(Explain(text, (int)response.StatusCode));
         }
-        try { File.Delete(file); }   // в Ollama тепер своя копія
-        catch (IOException) { }
-        progress.Report(new PullProgress("Готово", 1, 1));
     }
 
     static async Task DownloadAsync(string url, string file, long bytes, IProgress<PullProgress> progress, CancellationToken ct)

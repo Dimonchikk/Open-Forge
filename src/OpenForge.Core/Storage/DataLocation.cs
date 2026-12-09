@@ -150,7 +150,7 @@ public static class DataLocation
         return a.StartsWith(b, StringComparison.OrdinalIgnoreCase);
     }
 
-    static bool Same(string a, string b) =>
+    internal static bool Same(string a, string b) =>
         string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
 
     // ── Моделі Ollama ──
@@ -174,7 +174,7 @@ public static class DataLocation
     /// </summary>
     public static string OllamaModelsFolder => Env(EnvironmentVariableTarget.User) ?? Env(EnvironmentVariableTarget.Machine) ?? DefaultOllamaModels;
 
-    static string DataModels => Path.Combine(Current, "models");
+    internal static string DataModels => Path.Combine(Current, "models");
 
     /// <summary>Чи в папці є завантажені моделі Ollama (папка manifests з файлами).</summary>
     static bool HasModels(string folder)
@@ -198,6 +198,7 @@ public static class DataLocation
         {
             ReadPrevious(), Env(EnvironmentVariableTarget.User), Env(EnvironmentVariableTarget.Machine), startupModelsEnv, DefaultOllamaModels,
         };
+        candidates.AddRange(ModelFinder.Remembered());   // знайдене пошуком на дисках
         try
         {
             foreach (var d in DriveInfo.GetDrives())

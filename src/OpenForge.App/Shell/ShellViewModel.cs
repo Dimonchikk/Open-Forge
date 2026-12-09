@@ -339,6 +339,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         try
         {
             Ollama = OllamaState.Starting;
+            // Нові моделі — у папку Open Forge, якщо старих моделей деінде немає (інакше вони б «зникли» зі списку).
+            await Task.Run(() =>
+            {
+                if (DataLocation.IsChosen && DataLocation.ForeignModelFolders().Count == 0) DataLocation.PointOllamaHere();
+            });
             string? error = await Task.Run(OllamaService.Start);
             if (error != null)
             {

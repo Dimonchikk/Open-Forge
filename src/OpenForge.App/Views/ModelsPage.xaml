@@ -109,6 +109,8 @@
                 <DockPanel Margin="0,0,14,0">
                     <Button DockPanel.Dock="Right" Content="Додати за назвою…" c:Ui.Icon="Plus" VerticalAlignment="Center" Click="OnAdd"
                             ToolTip="Будь-яка модель з ollama.com або посилання Hugging Face (hf.co/…)" />
+                    <Button DockPanel.Dock="Right" Content="Знайти на дисках" c:Ui.Icon="Search" VerticalAlignment="Center" Click="OnFind" Margin="0,0,8,0"
+                            ToolTip="Шукає моделі Ollama й файли .gguf на дисках C:, D: … — і ті, що ставились без Open Forge" />
                     <StackPanel>
                         <TextBlock Text="Моделі" Style="{StaticResource Text.LargeTitle}" />
                         <TextBlock Text="{Binding SpecsText}" Style="{StaticResource Text.Secondary}" Margin="0,2,0,0" />

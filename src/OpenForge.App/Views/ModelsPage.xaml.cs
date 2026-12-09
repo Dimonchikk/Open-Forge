@@ -57,6 +57,12 @@ public partial class ModelsPage : UserControl
             vm.GetCommand.Execute(get);
     }
 
+    async void OnFind(object sender, RoutedEventArgs e)
+    {
+        if (SheetHost.For(this) is not { } sheets || Window.GetWindow(this)?.DataContext is not Shell.ShellViewModel shell) return;
+        if (await sheets.Show(new FindModelsSheet(shell), 680) is true && Vm is { } vm) await vm.RefreshInstalledAsync();
+    }
+
     async void OnAdd(object sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm || SheetHost.For(this) is not { } sheets) return;
