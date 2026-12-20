@@ -80,15 +80,3 @@ public sealed class ModelInfoConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
-
-/// <summary>Повний шлях → лише ім'я файлу (для списків файлів).</summary>
-public sealed class FileNameConverter : IValueConverter
-{
-    public static readonly FileNameConverter Instance = new();
-
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        value is string path ? System.IO.Path.GetFileName(path) : "";
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-}
