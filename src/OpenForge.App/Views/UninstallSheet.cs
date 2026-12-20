@@ -69,6 +69,7 @@ public static class UninstallSheet
         ok.Click += (_, _) =>
         {
             if (plan == null) return;
+            if (app.IsChecked == true) Services.Notifier.Uninstall();
             string? fail = Uninstaller.Start(plan, app.IsChecked == true, models.IsChecked == true, ollama.IsChecked == true);
             if (fail != null)
             {

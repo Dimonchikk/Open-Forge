@@ -41,13 +41,23 @@ public sealed class Conversation
     [JsonPropertyName("model")] public string? Model { get; set; }
     [JsonPropertyName("pinned")] public bool Pinned { get; set; }
 
+    /// <summary>Папка чату в бічному меню (null — без папки).</summary>
+    [JsonPropertyName("folder")] public string? Folder { get; set; }
+
+    /// <summary>Кольорова мітка: Accent, Success, Warning, Danger, Purple, Teal (null — без мітки).</summary>
+    [JsonPropertyName("color")] public string? Color { get; set; }
+
     /// <summary>Чат, від якого цей відгалужено (гілка розмови).</summary>
     [JsonPropertyName("branch_of")] public string? BranchOf { get; set; }
     [JsonPropertyName("messages")] public List<StoredMessage> Messages { get; set; } = [];
 }
 
 /// <summary>Рядок списку чатів (без повідомлень).</summary>
-public sealed record ChatSummary(string Id, string Title, DateTime Updated, bool Pinned, string SearchText);
+public sealed record ChatSummary(string Id, string Title, DateTime Updated, bool Pinned, string SearchText,
+                                 string? Folder = null, string? Color = null)
+{
+    public bool HasColor => Color != null;
+}
 
 public static class ChatStore
 {
@@ -152,7 +162,7 @@ public static class ChatStore
             if (sb.Length > 20000) break;
             sb.Append(m.Content).Append('\n');
         }
-        return new ChatSummary(c.Id, c.Title, c.Updated, c.Pinned, sb.ToString());
+        return new ChatSummary(c.Id, c.Title, c.Updated, c.Pinned, sb.ToString(), c.Folder, c.Color);
     }
 
     /// <summary>Чи є такий чат на диску (його могли видалити, поки модель відповідала).</summary>
@@ -187,6 +197,25 @@ public static class ChatStore
         c.Pinned = pinned;
         Save(c, touch: false);
     }
+
+    public static void SetFolder(string id, string? folder)
+    {
+        if (Open(id) is not { } c) return;
+        c.Folder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim();
+        Save(c, touch: false);
+    }
+
+    public static void SetColor(string id, string? color)
+    {
+        if (Open(id) is not { } c) return;
+        c.Color = string.IsNullOrWhiteSpace(color) ? null : color;
+        Save(c, touch: false);
+    }
+
+    /// <summary>Назви всіх папок, у яких є чати.</summary>
+    public static List<string> Folders() =>
+        All().Where(c => c.Folder != null).Select(c => c.Folder!).Distinct(StringComparer.CurrentCultureIgnoreCase)
+             .OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase).ToList();
 
     public static void Rename(string id, string title)
     {

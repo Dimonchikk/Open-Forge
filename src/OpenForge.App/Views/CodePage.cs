@@ -356,6 +356,9 @@ public sealed class CodePage : UserControl
             AgentSessions.Save(s.Data);
             SetStatus(s, finalStatus);
             UpdateRunState();
+            string project = Path.GetFileName(s.Data.Folder);
+            Services.Notifier.Done(finalStatus == "Готово" ? "Агент закінчив — " + project : "Агент: " + finalStatus.ToLowerInvariant() + " — " + project,
+                                   s.Data.Feed.LastOrDefault(f => f.Kind == "text")?.Text ?? task);
             if (ReferenceEquals(s, current)) input.Focus();
         }
     }

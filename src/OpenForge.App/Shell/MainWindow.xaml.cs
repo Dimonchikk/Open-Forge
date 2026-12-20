@@ -8,6 +8,7 @@ using CommunityToolkit.Mvvm.Input;
 using OpenForge.App.Controls;
 using OpenForge.App.Theme;
 using OpenForge.App.Views;
+using OpenForge.Core.Chat;
 using OpenForge.Core.Storage;
 
 namespace OpenForge.App.Shell;
@@ -60,7 +61,6 @@ public partial class MainWindow : AppWindow
     SettingsPage? settingsPage;
     ModelsPage? modelsPage;
     ChatPage? chatPage;
-    PromptsPage? promptsPage;
     KnowledgePage? knowledgePage;
     ComparePage? comparePage;
     DevicesPage? devicesPage;
@@ -69,12 +69,18 @@ public partial class MainWindow : AppWindow
     /// <summary>Розділи, які вже зроблено, мають свою сторінку; решта поки показує порожній стан з поясненням.</summary>
     void ShowPage(Page page)
     {
+        if (page == Page.Prompts)
+        {
+            // Шаблони тепер живуть у «Налаштуваннях».
+            vm.Page = Page.Settings;
+            settingsPage?.Show("templates");
+            return;
+        }
         FrameworkElement view = page switch
         {
             Page.Chat => chatPage ??= new ChatPage { DataContext = vm.Chat },
             Page.Settings => settingsPage ??= new SettingsPage(),
             Page.Models => modelsPage ??= new ModelsPage { DataContext = vm.Models },
-            Page.Prompts => promptsPage ??= new PromptsPage(vm),
             Page.Knowledge => knowledgePage ??= new KnowledgePage(vm),
             Page.Compare => comparePage ??= new ComparePage(vm),
             Page.Devices => devicesPage ??= new DevicesPage(vm),
@@ -99,6 +105,122 @@ public partial class MainWindow : AppWindow
     void OnPinChat(object sender, RoutedEventArgs e)
     {
         if (ChatIdOf(sender) is { } id) vm.Chat.TogglePin(id);
+    }
+
+    // ── Папки й мітки ──
+
+    void OnFolderMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.MenuItem menu || menu.Tag is not string id) return;
+        if (!ReferenceEquals(e.OriginalSource, menu)) return;
+        string? currentFolder = ChatStore.All().FirstOrDefault(c => c.Id == id)?.Folder;
+        menu.Items.Clear();
+        var create = new System.Windows.Controls.MenuItem { Header = "Нова папка…" };
+        Ui.SetIcon(create, "Plus");
+        create.Click += async (_, _) =>
+        {
+            if (await InputSheet.AskAsync(this, "Нова папка", "Наприклад: «Навчання», «Робота», «Ідеї».", "", "Створити") is { Length: > 0 } name)
+                vm.Chat.SetFolder(id, name);
+        };
+        menu.Items.Add(create);
+        var folders = ChatStore.Folders();
+        if (folders.Count > 0) menu.Items.Add(new System.Windows.Controls.Separator());
+        foreach (string f in folders)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = f, IsChecked = string.Equals(f, currentFolder, StringComparison.CurrentCultureIgnoreCase) };
+            string folder = f;
+            item.Click += (_, _) => vm.Chat.SetFolder(id, folder);
+            menu.Items.Add(item);
+        }
+        if (currentFolder != null)
+        {
+            menu.Items.Add(new System.Windows.Controls.Separator());
+            var none = new System.Windows.Controls.MenuItem { Header = "Вийняти з папки" };
+            none.Click += (_, _) => vm.Chat.SetFolder(id, null);
+            menu.Items.Add(none);
+        }
+    }
+
+    void OnColorChat(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.MenuItem { Tag: string id, CommandParameter: string color })
+            vm.Chat.SetColor(id, color.Length == 0 ? null : color);
+    }
+
+    async void OnRenameFolder(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.MenuItem { Tag: string name }) return;
+        if (await InputSheet.AskAsync(this, "Перейменувати папку", "", name) is { Length: > 0 } newName)
+            vm.Chat.RenameFolder(name, newName);
+    }
+
+    void OnRemoveFolder(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.MenuItem { Tag: string name }) vm.Chat.RemoveFolder(name);
+    }
+
+    // ── Експорт ──
+
+    void OnExportMenu(object sender, RoutedEventArgs e)
+    {
+        if (vm.Chat.CurrentId == null)
+        {
+            vm.ShowNotice("Цей чат ще порожній — нічого зберігати.");
+            return;
+        }
+        OpenMenu(ExportButton);
+    }
+
+    void OnExportCurrent(object sender, RoutedEventArgs e)
+    {
+        if (vm.Chat.CurrentId is { } id && sender is System.Windows.Controls.MenuItem { Tag: string format }) _ = ExportAsync(id, format);
+    }
+
+    void OnExportChat(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.MenuItem { Tag: string id, CommandParameter: string format }) _ = ExportAsync(id, format);
+    }
+
+    async Task ExportAsync(string id, string format)
+    {
+        if (ChatStore.Open(id) is not { } chat) return;
+        string safe = string.Concat(chat.Title.Split(System.IO.Path.GetInvalidFileNameChars())).Trim();
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = (safe.Length > 0 ? safe : "Чат") + "." + format,
+            Filter = format switch
+            {
+                "pdf" => "PDF|*.pdf",
+                "docx" => "Документ Word|*.docx",
+                _ => "Markdown|*.md",
+            },
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        string file = dialog.FileName;
+        try
+        {
+            switch (format)
+            {
+                case "pdf":
+                    vm.ShowNotice("Створюю PDF…");
+                    await Services.ChatExport.SavePdfAsync(chat, file);
+                    break;
+                case "docx":
+                    await Task.Run(() => Services.ChatExport.SaveDocx(chat, file));
+                    break;
+                default:
+                    await System.IO.File.WriteAllTextAsync(file, Services.ChatExport.ToMarkdown(chat), new System.Text.UTF8Encoding(false));
+                    break;
+            }
+            vm.ShowNotice("Збережено: " + System.IO.Path.GetFileName(file));
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file}\"")?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+                                       or InvalidOperationException or System.Xml.XmlException)
+        {
+            vm.Error = "Не вдалося зберегти чат: " + ex.Message;
+        }
     }
 
     void OnRevealChat(object sender, RoutedEventArgs e)

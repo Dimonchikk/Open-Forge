@@ -90,7 +90,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Info));
         OnPropertyChanged(nameof(HasPageAction));
         OnPropertyChanged(nameof(ToolbarTitle));
+        OnPropertyChanged(nameof(IsChatPage));
     }
+
+    public bool IsChatPage => Page == Page.Chat;
 
     /// <summary>Заголовок на панелі інструментів: у чаті — назва розмови, інакше — назва розділу.</summary>
     public string ToolbarTitle

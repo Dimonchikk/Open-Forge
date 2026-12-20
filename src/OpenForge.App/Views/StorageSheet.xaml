@@ -48,7 +48,7 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal">
                 <c:Icon Kind="Library" Size="15" Foreground="{DynamicResource Brush.Warning}" Margin="0,0,6,0" />
-                <TextBlock Text="Промти" Style="{StaticResource Text.Secondary}" />
+                <TextBlock Text="Шаблони" Style="{StaticResource Text.Secondary}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal">
                 <c:Icon Kind="Settings" Size="15" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,6,0" />

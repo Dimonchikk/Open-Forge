@@ -78,7 +78,8 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var all = ChatStore.Search(Search);
         Sync(Pinned, all.Where(c => c.Pinned).ToList());
-        var recent = all.Where(c => !c.Pinned).ToList();
+        SyncFolders(all.Where(c => !c.Pinned && c.Folder != null).ToList());
+        var recent = all.Where(c => !c.Pinned && c.Folder == null).ToList();
         Sync(Recent, recent.Take(MaxRecent).ToList());
         MoreChatsText = recent.Count > MaxRecent
             ? $"Ще {recent.Count - MaxRecent} старіших чатів — знайди їх пошуком угорі."
@@ -86,6 +87,72 @@ public sealed partial class ChatViewModel : ObservableObject
         OnPropertyChanged(nameof(HasPinned));
         OnPropertyChanged(nameof(HasRecent));
         OnPropertyChanged(nameof(CurrentId));
+    }
+
+    // ═════════════ Папки й мітки ═════════════
+
+    /// <summary>Папки з чатами в бічному меню (розгорнуті запам'ятовуються, поки програма відкрита).</summary>
+    public ObservableCollection<ChatFolder> Folders { get; } = [];
+
+    public bool HasFolders => Folders.Count > 0;
+
+    void SyncFolders(List<ChatSummary> chats)
+    {
+        var groups = chats.GroupBy(c => c.Folder!, StringComparer.CurrentCultureIgnoreCase)
+                          .OrderBy(g => g.Key, StringComparer.CurrentCultureIgnoreCase).ToList();
+        for (int i = Folders.Count - 1; i >= 0; i--)
+            if (!groups.Any(g => string.Equals(g.Key, Folders[i].Name, StringComparison.CurrentCultureIgnoreCase))) Folders.RemoveAt(i);
+        for (int i = 0; i < groups.Count; i++)
+        {
+            var folder = Folders.FirstOrDefault(f => string.Equals(f.Name, groups[i].Key, StringComparison.CurrentCultureIgnoreCase));
+            if (folder == null)
+            {
+                // Нова папка розгорнута, якщо в ній відкритий чат або щойно туди перенесли.
+                folder = new ChatFolder(groups[i].Key) { IsExpanded = groups[i].Any(c => c.Id == conversation?.Id) || Search.Length > 0 };
+                Folders.Insert(Math.Min(i, Folders.Count), folder);
+            }
+            else if (Folders.IndexOf(folder) != i) Folders.Move(Folders.IndexOf(folder), Math.Min(i, Folders.Count - 1));
+            Sync(folder.Chats, groups[i].ToList());
+            folder.Count = groups[i].Count();
+            if (Search.Length > 0) folder.IsExpanded = true;
+        }
+        OnPropertyChanged(nameof(HasFolders));
+    }
+
+    public void SetFolder(string id, string? folder)
+    {
+        if (conversation?.Id == id)
+        {
+            conversation.Folder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim();
+            ChatStore.Save(conversation, touch: false);
+        }
+        else ChatStore.SetFolder(id, folder);
+        if (Folders.FirstOrDefault(f => string.Equals(f.Name, folder, StringComparison.CurrentCultureIgnoreCase)) is { } open) open.IsExpanded = true;
+    }
+
+    public void SetColor(string id, string? color)
+    {
+        if (conversation?.Id == id)
+        {
+            conversation.Color = color;
+            ChatStore.Save(conversation, touch: false);
+        }
+        else ChatStore.SetColor(id, color);
+    }
+
+    /// <summary>Перейменувати папку (усі її чати переходять у нову назву).</summary>
+    public void RenameFolder(string oldName, string newName)
+    {
+        if (string.IsNullOrWhiteSpace(newName)) return;
+        foreach (var c in ChatStore.All().Where(c => string.Equals(c.Folder, oldName, StringComparison.CurrentCultureIgnoreCase)).ToList())
+            SetFolder(c.Id, newName.Trim());
+    }
+
+    /// <summary>Прибрати папку: її чати повертаються в «Недавні» (не видаляються).</summary>
+    public void RemoveFolder(string name)
+    {
+        foreach (var c in ChatStore.All().Where(c => string.Equals(c.Folder, name, StringComparison.CurrentCultureIgnoreCase)).ToList())
+            SetFolder(c.Id, null);
     }
 
     static void Sync(ObservableCollection<ChatSummary> target, List<ChatSummary> items)
@@ -192,6 +259,7 @@ public sealed partial class ChatViewModel : ObservableObject
             if (conversation.Messages.Count > 0) ChatStore.Save(conversation, touch: false);
         }
         SendCommand.NotifyCanExecuteChanged();
+        LoadPreset(value);
         _ = LoadAbilitiesAsync(value);
     }
 
@@ -306,7 +374,8 @@ public sealed partial class ChatViewModel : ObservableObject
         var options = new ChatOptions
         {
             ContextSize = SettingsStore.Current.ContextSize,
-            Temperature = SettingsStore.Current.Temperature,
+            Temperature = Preset(SettingsStore.Current.ModelPresets.GetValueOrDefault(model, "default")).Temperature
+                          ?? SettingsStore.Current.Temperature,
             Think = await ThinkValueAsync(model),
         };
 
@@ -396,6 +465,8 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         RegenerateCommand.NotifyCanExecuteChanged();
         CompactConversationCommand.NotifyCanExecuteChanged();
+        if (clean.Length > 0 && !deleted && clock.Elapsed.TotalSeconds > 3)
+            Services.Notifier.Done("Відповідь готова — " + conv.Title, clean);
         if (!ReferenceEquals(conv, conversation)) return;   // на екрані вже інший чат
 
         if (promptTokens > 0)
@@ -423,6 +494,7 @@ public sealed partial class ChatViewModel : ObservableObject
         var settings = SettingsStore.Current;
         var system = new StringBuilder(settings.SystemPrompt.Trim());
         system.Append(Library.SystemAddon(settings.SkillProposals));
+        if (Model != null) system.Append(Preset(settings.ModelPresets.GetValueOrDefault(Model, "default")).Instruction);
         system.Append("\n\nСьогодні ").Append(DateTime.Now.ToString("d MMMM yyyy, dddd", new System.Globalization.CultureInfo("uk-UA"))).Append('.');
 
         var sources = new List<string>();
@@ -727,6 +799,50 @@ public sealed partial class ChatViewModel : ObservableObject
         }
     }
 
+    // ═════════════ Набори налаштувань для моделі ═════════════
+
+    public static IReadOnlyList<ThinkOption> PresetOptions { get; } =
+    [
+        new("default", "Звичайний"),
+        new("precise", "Точний"),
+        new("creative", "Творчий"),
+        new("code", "Код"),
+    ];
+
+    /// <summary>Набір для поточної моделі: запам'ятовується окремо для кожної.</summary>
+    [ObservableProperty] ThinkOption? presetChoice;
+
+    partial void OnPresetChoiceChanged(ThinkOption? value)
+    {
+        if (value == null || Model == null || fillingPreset) return;
+        string model = Model;
+        SettingsStore.Update(s =>
+        {
+            if (value.Key == "default") s.ModelPresets.Remove(model);
+            else s.ModelPresets[model] = value.Key;
+        });
+    }
+
+    bool fillingPreset;
+
+    void LoadPreset(string model)
+    {
+        fillingPreset = true;
+        string key = SettingsStore.Current.ModelPresets.GetValueOrDefault(model, "default");
+        PresetChoice = PresetOptions.FirstOrDefault(p => p.Key == key) ?? PresetOptions[0];
+        fillingPreset = false;
+    }
+
+    /// <summary>Температура й доповнення до інструкції для набору.</summary>
+    static (double? Temperature, string Instruction) Preset(string key) => key switch
+    {
+        "precise" => (0.2, "\n\nВідповідай точно й по суті. Не вигадуй фактів; якщо не впевнений — так і скажи."),
+        "creative" => (1.0, "\n\nБудь творчим: пропонуй кілька незвичних ідей і варіантів, пиши живо."),
+        "code" => (0.15, "\n\nТи досвідчений програміст. Давай повний робочий код без пропусків і «...», " +
+                         "коротко пояснюй рішення й попереджай про можливі помилки."),
+        _ => (null, ""),
+    };
+
     // ═════════════ «Думати» ═════════════
 
     /// <summary>Варіанти перемикача «Думати» для поточної моделі (у GPT-OSS — рівні).</summary>
@@ -788,4 +904,16 @@ public sealed partial class ChatViewModel : ObservableObject
 
     /// <summary>Вставити шаблон промту в поле вводу (зі значеннями змінних).</summary>
     public void InsertPrompt(string text) => Input = string.IsNullOrWhiteSpace(Input) ? text : Input.TrimEnd() + "\n\n" + text;
+}
+
+/// <summary>Папка чатів у бічному меню.</summary>
+public sealed partial class ChatFolder(string name) : ObservableObject
+{
+    public string Name { get; } = name;
+    public ObservableCollection<ChatSummary> Chats { get; } = [];
+
+    [ObservableProperty] bool isExpanded;
+    [ObservableProperty] int count;
+
+    [RelayCommand] void Toggle() => IsExpanded = !IsExpanded;
 }

@@ -22,6 +22,7 @@ public partial class SettingsPage : UserControl
         new("general", "Загальні", "SunMoon", Tone.Purple),
         new("model", "Модель", "Sparkles", Tone.Accent),
         new("memory", "Пам'ять і навички", "Brain", Tone.Warning),
+        new("templates", "Шаблони", "Library", Tone.Accent),
         new("storage", "Сховище", "HardDrive", Tone.Teal),
         new("about", "Про програму", "Info", Tone.Neutral),
     ];
@@ -29,6 +30,7 @@ public partial class SettingsPage : UserControl
     readonly StackPanel modelSection = new() { Tag = "model" };
     readonly StackPanel memorySection = new() { Tag = "memory" };
     readonly StackPanel aboutSection = new() { Tag = "about" };
+    readonly StackPanel templatesSection = new() { Tag = "templates" };
     string current = "general";
 
     public SettingsPage()
@@ -44,6 +46,7 @@ public partial class SettingsPage : UserControl
         // Порядок у Body: заголовок, «Загальні» (XAML), «Модель», «Пам'ять», «Сховище» (XAML), «Про програму» + «Видалення» (XAML).
         Body.Children.Insert(Body.Children.IndexOf(StorageSection), memorySection);
         Body.Children.Insert(Body.Children.IndexOf(memorySection), modelSection);
+        Body.Children.Insert(Body.Children.IndexOf(StorageSection), templatesSection);
         Body.Children.Insert(Body.Children.IndexOf(DeleteSection), aboutSection);
 
         BuildModel();
@@ -73,6 +76,9 @@ public partial class SettingsPage : UserControl
     {
         if (Categories.SelectedItem is not ListBoxItem { Tag: string key }) return;
         current = key;
+        // Шаблони будуються, коли їх уперше відкривають (потрібна модель оболонки для вставки в чат).
+        if (key == "templates" && templatesSection.Children.Count == 0 && Vm is { } shell)
+            templatesSection.Children.Add(new PromptsPage(shell, embedded: true));
         SectionTitle.Text = All.First(c => c.Key == key).Title;
         foreach (var child in Body.Children.OfType<FrameworkElement>())
             if (child.Tag is string tag) child.Visibility = tag == key ? Visibility.Visible : Visibility.Collapsed;

@@ -115,7 +115,14 @@ public partial class ChatPage : UserControl
     async Task ShowPromptsAsync()
     {
         if (Vm is not { } vm || SheetHost.For(this) is not { } sheets) return;
-        if (await sheets.Show(new PromptPickerSheet(Library.Prompts()), 560) is string text && text.Length > 0)
+        object? result = await sheets.Show(new PromptPickerSheet(Library.Prompts()), 560);
+        if (result is PromptPickerSheet.NewTemplate)
+        {
+            await PromptsPage.EditTemplateAsync(this, null);
+            await ShowPromptsAsync();
+            return;
+        }
+        if (result is string text && text.Length > 0)
         {
             vm.InsertPrompt(text);
             FocusInput();

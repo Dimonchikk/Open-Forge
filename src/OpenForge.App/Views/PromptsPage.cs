@@ -14,11 +14,26 @@ public sealed class PromptsPage : UserControl
     readonly StackPanel list = new();
     readonly TextBox search = new() { MinWidth = 220 };
 
-    public PromptsPage(ShellViewModel vm)
+    /// <param name="embedded">Усередині «Налаштувань» — без власного заголовка й прокрутки.</param>
+    public PromptsPage(ShellViewModel vm, bool embedded = false)
     {
         this.vm = vm;
-        var root = Kit.Page("Промти", "Збережені шаблони. У полі вводу чату набери «/», щоб вставити шаблон; змінні в {фігурних дужках} програма спитає перед вставкою.",
-            out var body, Kit.Button("Новий шаблон", "Plus", "Button.Primary", () => _ = EditAsync(null)));
+        FrameworkElement root;
+        StackPanel body;
+        if (embedded)
+        {
+            body = new StackPanel();
+            var head = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var add = Kit.Button("Новий шаблон", "Plus", "Button.Primary", () => _ = EditAsync(null));
+            DockPanel.SetDock(add, Dock.Right);
+            head.Children.Add(add);
+            head.Children.Add(Kit.Text("Збережені запити. У полі вводу чату набери «/», щоб вставити шаблон; змінні в {фігурних дужках} програма спитає перед вставкою.", "Text.Secondary"));
+            body.Children.Add(head);
+            root = body;
+        }
+        else
+            root = Kit.Page("Шаблони", "Збережені шаблони. У полі вводу чату набери «/», щоб вставити шаблон; змінні в {фігурних дужках} програма спитає перед вставкою.",
+                out body, Kit.Button("Новий шаблон", "Plus", "Button.Primary", () => _ = EditAsync(null)));
         search.SetResourceReference(StyleProperty, "TextBox.Search");
         Field.SetPlaceholder(search, "Пошук у шаблонах");
         search.Margin = new Thickness(0, 12, 0, 4);
@@ -104,9 +119,12 @@ public sealed class PromptsPage : UserControl
         vm.Chat.InsertPrompt(text);
     }
 
-    async Task EditAsync(PromptTemplate? existing)
+    Task EditAsync(PromptTemplate? existing) => EditTemplateAsync(this, existing);
+
+    /// <summary>Аркуш «Новий шаблон» / «Змінити шаблон» (також з віконця «/» у чаті).</summary>
+    public static async Task EditTemplateAsync(FrameworkElement owner, PromptTemplate? existing)
     {
-        if (SheetHost.For(this) is not { } sheets) return;
+        if (SheetHost.For(owner) is not { } sheets) return;
         var title = new TextBox { Text = existing?.Title ?? "" };
         Field.SetPlaceholder(title, "Назва, наприклад «Переклад»");
         var text = Kit.Area(existing?.Text ?? "", 180);

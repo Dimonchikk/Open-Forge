@@ -38,8 +38,11 @@
 
         <!-- Рядок чату в бічному меню: назва й меню «Перейменувати / Закріпити / Видалити» (правою кнопкою). -->
         <DataTemplate x:Key="ChatRow">
-            <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" Background="Transparent">
-                <TextBlock.ContextMenu>
+            <DockPanel Background="Transparent" ToolTip="{Binding Title}">
+                <c:StatusDot DockPanel.Dock="Right" Tone="{Binding Color}" VerticalAlignment="Center" Margin="6,0,2,0"
+                             Visibility="{Binding HasColor, Converter={StaticResource Visible}}" />
+                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                <DockPanel.ContextMenu>
                     <ContextMenu>
                         <MenuItem Header="Перейменувати…" c:Ui.Icon="Pencil" Click="OnRenameChat" Tag="{Binding Id}" />
                         <MenuItem c:Ui.Icon="Pin" Click="OnPinChat" Tag="{Binding Id}">
@@ -54,12 +57,30 @@
                                 </Style>
                             </MenuItem.Style>
                         </MenuItem>
+                        <MenuItem Header="У папку" c:Ui.Icon="Folder" Tag="{Binding Id}" SubmenuOpened="OnFolderMenu">
+                            <MenuItem Header="…" />
+                        </MenuItem>
+                        <MenuItem Header="Колір мітки" c:Ui.Icon="Tag">
+                            <MenuItem Header="Синя" Click="OnColorChat" Tag="{Binding Id}" CommandParameter="Accent" />
+                            <MenuItem Header="Зелена" Click="OnColorChat" Tag="{Binding Id}" CommandParameter="Success" />
+                            <MenuItem Header="Помаранчева" Click="OnColorChat" Tag="{Binding Id}" CommandParameter="Warning" />
+                            <MenuItem Header="Червона" Click="OnColorChat" Tag="{Binding Id}" CommandParameter="Danger" />
+                            <MenuItem Header="Фіолетова" Click="OnColorChat" Tag="{Binding Id}" CommandParameter="Purple" />
+                            <MenuItem Header="Бірюзова" Click="OnColorChat" Tag="{Binding Id}" CommandParameter="Teal" />
+                            <Separator />
+                            <MenuItem Header="Без мітки" Click="OnColorChat" Tag="{Binding Id}" CommandParameter="" />
+                        </MenuItem>
+                        <MenuItem Header="Зберегти як" c:Ui.Icon="Share">
+                            <MenuItem Header="Markdown (.md)" Click="OnExportChat" Tag="{Binding Id}" CommandParameter="md" />
+                            <MenuItem Header="PDF" Click="OnExportChat" Tag="{Binding Id}" CommandParameter="pdf" />
+                            <MenuItem Header="Word (.docx)" Click="OnExportChat" Tag="{Binding Id}" CommandParameter="docx" />
+                        </MenuItem>
                         <MenuItem Header="Показати файл" c:Ui.Icon="FolderOpen" Click="OnRevealChat" Tag="{Binding Id}" />
                         <Separator />
                         <MenuItem Header="Видалити…" c:Ui.Icon="Trash2" Style="{StaticResource MenuItem.Destructive}" Click="OnDeleteChat" Tag="{Binding Id}" />
                     </ContextMenu>
-                </TextBlock.ContextMenu>
-            </TextBlock>
+                </DockPanel.ContextMenu>
+            </DockPanel>
         </DataTemplate>
     </shell:AppWindow.Resources>
 
@@ -119,12 +140,6 @@
                                             <TextBlock Text="Порівняння" />
                                         </StackPanel>
                                     </ListBoxItem>
-                                    <ListBoxItem Tag="{x:Static shell:Page.Prompts}">
-                                        <StackPanel Orientation="Horizontal">
-                                            <c:Icon Kind="Library" Foreground="{DynamicResource Brush.Warning}" Margin="0,0,10,0" />
-                                            <TextBlock Text="Промти" />
-                                        </StackPanel>
-                                    </ListBoxItem>
                                     <ListBoxItem Tag="{x:Static shell:Page.Knowledge}">
                                         <StackPanel Orientation="Horizontal">
                                             <c:Icon Kind="BookOpen" Foreground="{DynamicResource Brush.Success}" Margin="0,0,10,0" />
@@ -137,6 +152,40 @@
                                 <ListBox x:Name="PinnedChats" Style="{StaticResource Sidebar.List}" ItemsSource="{Binding Chat.Pinned}"
                                          ItemTemplate="{StaticResource ChatRow}" SelectedValuePath="Id" SelectedValue="{Binding Chat.CurrentId, Mode=TwoWay}"
                                          Visibility="{Binding Chat.HasPinned, Converter={StaticResource Visible}}" />
+                                <c:TrackedText Text="Папки" Style="{StaticResource Sidebar.Header}"
+                                               Visibility="{Binding Chat.HasFolders, Converter={StaticResource Visible}}" />
+                                <ItemsControl ItemsSource="{Binding Chat.Folders}" Visibility="{Binding Chat.HasFolders, Converter={StaticResource Visible}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <Button Style="{StaticResource Button.Ghost}" Command="{Binding ToggleCommand}" HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Stretch" Margin="2,0,2,0" Padding="8,4,8,4" Tag="{Binding Name}">
+                                                    <Button.ContextMenu>
+                                                        <ContextMenu>
+                                                            <MenuItem Header="Перейменувати папку…" c:Ui.Icon="Pencil" Click="OnRenameFolder" Tag="{Binding Name}" />
+                                                            <MenuItem Header="Прибрати папку (чати лишаться)" c:Ui.Icon="X" Click="OnRemoveFolder" Tag="{Binding Name}" />
+                                                        </ContextMenu>
+                                                    </Button.ContextMenu>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Count}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" />
+                                                        <c:Icon x:Name="Chevron" Kind="ChevronRight" Size="12" Margin="0,0,6,0" Foreground="{DynamicResource Brush.TextSecondary}" />
+                                                        <c:Icon Kind="Folder" Size="14" Margin="0,0,8,0" Foreground="{DynamicResource Brush.Teal}" />
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="13" />
+                                                    </DockPanel>
+                                                </Button>
+                                                <ListBox Style="{StaticResource Sidebar.List}" ItemsSource="{Binding Chats}" Margin="14,0,0,0"
+                                                         ItemTemplate="{StaticResource ChatRow}" SelectedValuePath="Id"
+                                                         SelectedValue="{Binding DataContext.Chat.CurrentId, Mode=TwoWay, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                         Visibility="{Binding IsExpanded, Converter={StaticResource Visible}}" />
+                                            </StackPanel>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsExpanded}" Value="True">
+                                                    <Setter TargetName="Chevron" Property="Kind" Value="ChevronDown" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <c:TrackedText Text="Недавні" Style="{StaticResource Sidebar.Header}" />
                                 <ListBox x:Name="RecentChats" Style="{StaticResource Sidebar.List}" ItemsSource="{Binding Chat.Recent}"
                                          ItemTemplate="{StaticResource ChatRow}" SelectedValuePath="Id" SelectedValue="{Binding Chat.CurrentId, Mode=TwoWay}"
@@ -266,6 +315,18 @@
                     <ToggleButton DockPanel.Dock="Right" Style="{StaticResource Toggle.Icon}" c:Ui.Icon="PanelRight" VerticalAlignment="Center"
                                   IsChecked="{Binding InspectorOpen, Mode=TwoWay}" ToolTip="Права панель (Ctrl+I)" Margin="4,0,0,0"
                                   WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <Button x:Name="ExportButton" DockPanel.Dock="Right" Style="{StaticResource Button.Icon}" c:Ui.Icon="Share"
+                            VerticalAlignment="Center" ToolTip="Зберегти чат у файл" Margin="4,0,0,0" Click="OnExportMenu"
+                            Visibility="{Binding IsChatPage, Converter={StaticResource Visible}}"
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Markdown (.md)" c:Ui.Icon="FileText" Click="OnExportCurrent" Tag="md" />
+                                <MenuItem Header="PDF" c:Ui.Icon="FileText" Click="OnExportCurrent" Tag="pdf" />
+                                <MenuItem Header="Word (.docx)" c:Ui.Icon="FileText" Click="OnExportCurrent" Tag="docx" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
                     <Button x:Name="ThemeButton" DockPanel.Dock="Right" Style="{StaticResource Button.Icon}" c:Ui.Icon="{Binding ThemeIcon}"
                             VerticalAlignment="Center" ToolTip="Тема" Margin="4,0,0,0" Click="OnThemeMenu"
                             WindowChrome.IsHitTestVisibleInChrome="True">

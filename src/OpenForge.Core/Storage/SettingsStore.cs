@@ -48,6 +48,12 @@ public sealed class AppSettings
     /// <summary>Міркування: auto, on, off, low, medium, high.</summary>
     public string ThinkMode { get; set; } = "auto";
 
+    /// <summary>Набір налаштувань для кожної моделі: default, precise, creative, code.</summary>
+    public Dictionary<string, string> ModelPresets { get; set; } = [];
+
+    /// <summary>Сповіщення Windows, коли відповідь чи робота агента готова, а вікно згорнуте.</summary>
+    public bool Notifications { get; set; } = true;
+
     /// <summary>Коли востаннє перевіряли оновлення програми.</summary>
     public DateTime LastUpdateCheck { get; set; }
 

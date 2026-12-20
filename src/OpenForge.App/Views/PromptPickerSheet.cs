@@ -15,6 +15,9 @@ public sealed class PromptPickerSheet : UserControl
     readonly ListBox list = new() { MaxHeight = 360, Margin = new Thickness(0, 10, 0, 0) };
     readonly StackPanel root = new();
 
+    /// <summary>Результат аркуша, коли натиснули «Новий шаблон».</summary>
+    public const string NewTemplate = "\u0001new-template";
+
     public PromptPickerSheet(List<PromptTemplate> prompts)
     {
         this.prompts = prompts;
@@ -51,15 +54,22 @@ public sealed class PromptPickerSheet : UserControl
         root.Children.Add(list);
         var hint = new TextBlock
         {
-            Text = "Свої шаблони додавай у розділі «Промти». Змінні пиши у фігурних дужках: {мова}.",
+            Text = "Свої шаблони додавай кнопкою «Новий шаблон» нижче або в «Налаштування» → «Шаблони». Змінні пиши у фігурних дужках: {мова}.",
             Style = (Style)FindResource("Text.Caption"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 10, 0, 0),
         };
         root.Children.Add(hint);
-        var close = new Button { Content = "Скасувати", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+        var close = new Button { Content = "Скасувати" };
         close.Click += (_, _) => SheetHost.For(this)?.Close(null);
-        root.Children.Add(close);
+        DockPanel.SetDock(close, Dock.Right);
+        footer.Children.Add(close);
+        var create = new Button { Content = "Новий шаблон", HorizontalAlignment = HorizontalAlignment.Left, Style = (Style)FindResource("Button.Ghost") };
+        Ui.SetIcon(create, "Plus");
+        create.Click += (_, _) => SheetHost.For(this)?.Close(NewTemplate);
+        footer.Children.Add(create);
+        root.Children.Add(footer);
         Content = root;
         Fill();
         Loaded += (_, _) => Dispatcher.BeginInvoke(() => search.Focus(), System.Windows.Threading.DispatcherPriority.ContextIdle);
