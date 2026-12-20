@@ -101,6 +101,39 @@ public partial class SettingsPage : UserControl
         var s = SettingsStore.Current;
         modelSection.Children.Clear();
 
+        // Рушії: Ollama (основний) і Magnitude (для великих MoE-моделей).
+        modelSection.Children.Add(Gap(Kit.Section("Рушії", Tone.Teal, "Cpu")));
+        var engines = new StackPanel();
+        engines.Children.Add(Kit.Row("Ollama", "Основний рушій: каталог «Моделі», завантаження й усі розділи програми.",
+            new ToneTile { Tone = Tone.Success, Icon = "Package", Size = 32 }));
+        engines.Children.Add(Kit.Divider());
+        var magStatus = Kit.Text("Перевіряю…", "Text.Caption", wrap: false);
+        var magToggle = new ToggleSwitch { IsChecked = s.UseMagnitude, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Показувати моделі Magnitude у виборі моделі" };
+        magToggle.Checked += (_, _) => { SettingsStore.Update(x => x.UseMagnitude = true); _ = Vm?.Chat.RefreshModelsAsync(); };
+        magToggle.Unchecked += (_, _) => { SettingsStore.Update(x => x.UseMagnitude = false); _ = Vm?.Chat.RefreshModelsAsync(); };
+        var magAction = Kit.Button("Встановити", "Download", click: () => { });
+        var magText = new StackPanel();
+        magText.Children.Add(Kit.Text("Запускає великі моделі (наприклад, 35B-A3B), розкладаючи їх між відеокартою, оперативною пам'яттю й SSD. " +
+                                      "Моделі для нього завантажуються в самій програмі Magnitude, а тут з'являються з позначкою «magnitude/».", "Text.Secondary"));
+        magText.Children.Add(magStatus);
+        var magRow = new DockPanel { Margin = new Thickness(16, 12, 16, 12) };
+        var magRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        magAction.Margin = new Thickness(12, 0, 10, 0);
+        magRight.Children.Add(magAction);
+        magRight.Children.Add(magToggle);
+        DockPanel.SetDock(magRight, Dock.Right);
+        magRow.Children.Add(magRight);
+        var magTile = new ToneTile { Tone = Tone.Purple, Icon = "Zap", Size = 32, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+        DockPanel.SetDock(magTile, Dock.Left);
+        magRow.Children.Add(magTile);
+        var magTitles = new StackPanel();
+        magTitles.Children.Add(Kit.Text("Magnitude", "Text.Headline"));
+        magTitles.Children.Add(magText);
+        magRow.Children.Add(magTitles);
+        engines.Children.Add(magRow);
+        modelSection.Children.Add(Kit.Card(engines));
+        _ = RefreshMagnitudeAsync(magStatus, magAction);
+
         // Інструкція
         modelSection.Children.Add(Gap(Kit.Section("Інструкція для моделі", Tone.Accent, "SquarePen")));
         var prompt = Kit.Area(s.SystemPrompt, 130);
@@ -180,6 +213,26 @@ public partial class SettingsPage : UserControl
             "Модель може запропонувати зберегти корисний спосіб роботи як навичку чи запам'ятати факт про тебе — ти погоджуєшся кнопкою.",
             null, skills));
         modelSection.Children.Add(Kit.Card(styleCard));
+    }
+
+    async Task RefreshMagnitudeAsync(TextBlock status, Button action)
+    {
+        bool running = await Magnitude.RunningAsync();
+        bool installed = running || Magnitude.Installed;
+        var models = running ? await Magnitude.ModelsAsync() : null;
+        status.Text = running
+            ? $"Працює · моделей: {models?.Count ?? 0}" + (models is { Count: 0 } ? " — завантаж модель у програмі Magnitude" : "")
+            : installed ? "Встановлено, але не запущено" : "Не встановлено — безкоштовно, з відкритим кодом (magnitude.dev)";
+        action.Content = running ? "Оновити" : installed ? "Запустити" : "Встановити";
+        action.Click += async (_, _) =>
+        {
+            if (!installed) { Launcher.Open(Magnitude.Site); return; }
+            if (!running && Magnitude.AppPath is { } app) Launcher.Open(app);
+            await Task.Delay(running ? 0 : 4000);
+            if (Vm is { } vm) await vm.Chat.RefreshModelsAsync();
+            status.Text = "Перевіряю…";
+            BuildModel();
+        };
     }
 
     static string ContextAdvice()

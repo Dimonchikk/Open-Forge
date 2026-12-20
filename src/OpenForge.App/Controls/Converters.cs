@@ -67,6 +67,8 @@ public sealed class ModelInfoConverter : IValueConverter
             int score = m.FitFor(s.VramGb, s.RamGb).Score;
             return score >= 8 ? Tone.Success : score >= 5 ? Tone.Warning : Tone.Danger;
         }
+        if (value is string id && id.StartsWith(global::OpenForge.Core.Chat.Magnitude.Prefix, StringComparison.OrdinalIgnoreCase))
+            return "Рушій Magnitude — великі моделі на звичайній відеокарті";
         if (m == null) return "Встановлена вручну";
         var parts = new List<string>();
         if (m.Uncensored) parts.Add("Без цензури");

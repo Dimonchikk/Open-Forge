@@ -280,9 +280,14 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <summary>Оновити список встановлених моделей (після запуску Ollama чи завантаження моделі).</summary>
     public async Task RefreshModelsAsync()
     {
-        var list = await OllamaClient.ModelsAsync();
-        if (list == null) return;
-        var names = list.Where(m => !m.Name.Contains("embed", StringComparison.OrdinalIgnoreCase)).Select(m => m.Name).ToList();
+        var listTask = OllamaClient.ModelsAsync();
+        var magnitudeTask = Magnitude.ModelsAsync();
+        var list = await listTask;
+        var magnitude = await magnitudeTask;
+        if (list == null && magnitude == null) return;
+        var names = (list ?? []).Where(m => !m.Name.Contains("embed", StringComparison.OrdinalIgnoreCase)).Select(m => m.Name).ToList();
+        // Моделі Magnitude (другого рушія) — у тому ж списку, з префіксом «magnitude/».
+        if (magnitude != null) names.AddRange(magnitude.Where(m => !m.Contains("embed", StringComparison.OrdinalIgnoreCase)));
         if (Models.SequenceEqual(names)) return;
         string? keep = Model ?? SettingsStore.Current.ChatModel;
         Models.Clear();

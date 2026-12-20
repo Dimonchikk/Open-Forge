@@ -51,6 +51,9 @@ public sealed class AppSettings
     /// <summary>Набір налаштувань для кожної моделі: default, precise, creative, code.</summary>
     public Dictionary<string, string> ModelPresets { get; set; } = [];
 
+    /// <summary>Показувати моделі Magnitude (другого рушія) поруч з моделями Ollama.</summary>
+    public bool UseMagnitude { get; set; } = true;
+
     /// <summary>Сповіщення Windows, коли відповідь чи робота агента готова, а вікно згорнуте.</summary>
     public bool Notifications { get; set; } = true;
 

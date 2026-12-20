@@ -77,6 +77,13 @@ public static class OllamaChat
     public static async IAsyncEnumerable<ChatChunk> StreamAsync(string model, IEnumerable<ChatTurn> messages, ChatOptions options,
         JsonArray? tools = null, [EnumeratorCancellation] CancellationToken ct = default)
     {
+        if (Magnitude.IsMagnitude(model))
+        {
+            await foreach (var chunk in Magnitude.StreamAsync(model, messages, options, tools, ct).ConfigureAwait(false))
+                yield return chunk;
+            yield break;
+        }
+
         var body = new JsonObject
         {
             ["model"] = model,
@@ -177,6 +184,7 @@ public static class OllamaChat
     /// <summary>Що вміє модель. Якщо Ollama не відповіла — оцінка з каталогу (без кешу).</summary>
     public static async Task<ModelAbilities> AbilitiesAsync(string model, CancellationToken ct = default)
     {
+        if (Magnitude.IsMagnitude(model)) return Magnitude.Abilities(model);
         lock (AbilityCache)
             if (AbilityCache.TryGetValue(model, out var cached)) return cached;
 
