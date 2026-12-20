@@ -1,5 +1,6 @@
-// Open Forge — аркуш «Встановити Ollama»: що це, куди стане, скільки місця; потім прогрес завантаження,
-// перевірка підпису й тихе встановлення без прав адміністратора.
+// Open Forge — аркуш «Встановити Ollama»: що це, куди стане (папку й диск можна обрати), скільки місця;
+// потім прогрес завантаження, перевірка підпису й тихе встановлення без прав адміністратора.
+// Якщо Ollama вже встановлена — той самий аркуш переносить її в іншу папку чи на інший диск.
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -19,6 +20,10 @@ public sealed class OllamaInstallSheet : UserControl
     readonly Button install = new() { Content = "Встановити" };
     readonly Button cancel = new() { Content = "Пізніше", Margin = new Thickness(0, 0, 8, 0) };
     CancellationTokenSource? work;
+    string target = OllamaInstaller.TargetDir;
+    readonly TextBlock targetText = new();
+    readonly TextBlock spaceText = new();
+    readonly string? currentDir = OllamaInstaller.CurrentDir;
 
     public OllamaInstallSheet()
     {
@@ -29,11 +34,14 @@ public sealed class OllamaInstallSheet : UserControl
         DockPanel.SetDock(tile, Dock.Left);
         head.Children.Add(tile);
         var titles = new StackPanel();
-        titles.Children.Add(new TextBlock { Text = "Встановити Ollama", Style = (Style)FindResource("Text.Title") });
+        titles.Children.Add(new TextBlock { Text = currentDir == null ? "Встановити Ollama" : "Перевстановити чи перенести Ollama", Style = (Style)FindResource("Text.Title") });
         titles.Children.Add(new TextBlock
         {
-            Text = "Ollama — безкоштовна програма, яка запускає моделі на твоєму ПК. Без неї чат і завантаження моделей не працюють. " +
-                   "Open Forge завантажить офіційний інсталятор з ollama.com, перевірить його цифровий підпис і встановить без прав адміністратора.",
+            Text = currentDir == null
+                ? "Ollama — безкоштовна програма, яка запускає моделі на твоєму ПК. Без неї чат і завантаження моделей не працюють. " +
+                  "Open Forge завантажить офіційний інсталятор з ollama.com, перевірить його цифровий підпис і встановить без прав адміністратора."
+                : "Ollama зараз стоїть у «" + currentDir + "». Обери нову папку чи диск — Open Forge встановить свіжу версію туди, " +
+                  "переведе автозапуск і прибере стару копію програми. Моделі лишаються на місці.",
             Style = (Style)FindResource("Text.Secondary"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 0),
@@ -44,10 +52,14 @@ public sealed class OllamaInstallSheet : UserControl
         // Подробиці: куди, скільки місця, де будуть моделі.
         var card = new Card { Padding = new Thickness(14, 10, 14, 10) };
         var rows = new StackPanel();
-        string target = OllamaInstaller.TargetDir;
-        long free = DataLocation.FreeSpace(target);
-        rows.Children.Add(Row("Folder", "Куди", target));
-        rows.Children.Add(Row("HardDrive", "Місце", $"≈ 4 ГБ · вільно {DataLocation.FormatSize(free)}"));
+        if (currentDir != null && string.Equals(target, currentDir, StringComparison.OrdinalIgnoreCase))
+            target = OllamaInstaller.DataDir;   // для перенесення одразу пропонуємо папку даних
+        var change = new Button { Content = "Змінити…", Style = (Style)FindResource("Button.Plain"), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        change.Click += (_, _) => PickFolder();
+        if (currentDir != null) rows.Children.Add(Row("FolderOpen", "Зараз", currentDir));
+        rows.Children.Add(Row("Folder", "Куди", targetText, change));
+        rows.Children.Add(Row("HardDrive", "Місце", spaceText));
+        ShowTarget();
         rows.Children.Add(Row("Package", "Моделі", DataLocation.OllamaUsesDataFolder
             ? "у папці даних Open Forge"
             : DataLocation.OllamaModelsFolder));
@@ -69,7 +81,6 @@ public sealed class OllamaInstallSheet : UserControl
         error.Style = (Style)FindResource("Text.Secondary");
         error.Foreground = (Brush)FindResource("Brush.Danger");
         root.Children.Add(error);
-        if (OllamaInstaller.CheckSpace() is { } space) ShowError(space);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
         var manual = new Button { Content = "Встановити вручну…", Style = (Style)FindResource("Button.Plain"), Margin = new Thickness(0, 0, 12, 0) };
@@ -91,7 +102,9 @@ public sealed class OllamaInstallSheet : UserControl
         Loaded += (_, _) => Dispatcher.BeginInvoke(() => install.Focus(), System.Windows.Threading.DispatcherPriority.ContextIdle);
     }
 
-    UIElement Row(string icon, string label, string value)
+    UIElement Row(string icon, string label, string value) => Row(icon, label, new TextBlock { Text = value, ToolTip = value }, null);
+
+    UIElement Row(string icon, string label, TextBlock text, Button? action)
     {
         var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
         var glyph = new Icon { Kind = icon, Size = 15, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -101,16 +114,39 @@ public sealed class OllamaInstallSheet : UserControl
         var name = new TextBlock { Text = label, Width = 70, Style = (Style)FindResource("Text.Secondary"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(name, Dock.Left);
         row.Children.Add(name);
-        row.Children.Add(new TextBlock
+        if (action != null)
         {
-            Text = value,
-            Style = (Style)FindResource("Text.Body"),
-            FontSize = 13,
-            TextTrimming = TextTrimming.CharacterEllipsis,
-            ToolTip = value,
-            VerticalAlignment = VerticalAlignment.Center,
-        });
+            DockPanel.SetDock(action, Dock.Right);
+            row.Children.Add(action);
+        }
+        text.Style = (Style)FindResource("Text.Body");
+        text.FontSize = 13;
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(text);
         return row;
+    }
+
+    /// <summary>Обрати папку чи диск для Ollama (у вибраній папці з'явиться підпапка «Ollama»).</summary>
+    void PickFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Куди встановити Ollama (можна обрати диск, наприклад D:\\)" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        string folder = dialog.FolderName.TrimEnd('\\');
+        target = System.IO.Path.GetFileName(folder).Equals("Ollama", StringComparison.OrdinalIgnoreCase)
+            ? folder
+            : System.IO.Path.Combine(folder.Length == 2 ? folder + "\\" : folder, "Ollama");
+        ShowTarget();
+    }
+
+    void ShowTarget()
+    {
+        targetText.Text = target;
+        targetText.ToolTip = target;
+        spaceText.Text = $"≈ 4 ГБ · вільно на {System.IO.Path.GetPathRoot(target)} {DataLocation.FormatSize(DataLocation.FreeSpace(target))}";
+        error.Visibility = Visibility.Collapsed;
+        if (OllamaInstaller.CheckSpace(target) is { } space) ShowError(space);
+        install.Content = currentDir == null ? "Встановити" : "Встановити сюди";
     }
 
     void ShowError(string text)
@@ -141,7 +177,8 @@ public sealed class OllamaInstallSheet : UserControl
         bool ok = false;
         try
         {
-            await Task.Run(() => OllamaInstaller.InstallAsync(progress, work.Token));
+            string dir = target;
+            await Task.Run(() => OllamaInstaller.InstallAsync(dir, progress, work.Token));
             ok = true;
         }
         catch (OperationCanceledException)

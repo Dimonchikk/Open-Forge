@@ -51,6 +51,9 @@ public sealed class AppSettings
     /// <summary>Набір налаштувань для кожної моделі: default, precise, creative, code.</summary>
     public Dictionary<string, string> ModelPresets { get; set; } = [];
 
+    /// <summary>Папка, куди Open Forge встановив Ollama (null — у папці даних поруч з моделями).</summary>
+    public string? OllamaDir { get; set; }
+
     /// <summary>Показувати моделі Magnitude (другого рушія) поруч з моделями Ollama.</summary>
     public bool UseMagnitude { get; set; } = true;
 

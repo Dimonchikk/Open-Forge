@@ -31,7 +31,8 @@ public static class OllamaService
         tray = false;
         var dirs = new List<string>
         {
-            OllamaInstaller.DataDir,   // куди Open Forge ставить Ollama — поруч з моделями в папці даних
+            OllamaInstaller.TargetDir, // куди Open Forge ставить Ollama (обрана папка або папка даних)
+            OllamaInstaller.DataDir,
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Ollama"),
             Path.Combine(Environment.GetEnvironmentVariable("ProgramFiles") ?? @"C:\Program Files", "Ollama"),
         };

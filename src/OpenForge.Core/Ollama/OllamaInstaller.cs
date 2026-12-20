@@ -2,7 +2,9 @@
 // 1) Завантажуємо офіційний OllamaSetup.exe з ollama.com (з продовженням після обриву).
 // 2) Перевіряємо цифровий підпис Windows: файл справжній і підписаний Ollama — інакше нічого не запускаємо.
 // 3) Запускаємо тихе встановлення (Inno Setup: /VERYSILENT) без прав адміністратора —
-//    у папку даних Open Forge поруч з моделями (ключ /DIR, підтримує сама Ollama).
+//    у папку, яку обрав користувач (за замовчуванням — папка даних Open Forge поруч з моделями; ключ /DIR).
+// Якщо Ollama вже стоїть в іншому місці — це «перенесення»: ставимо в нову папку, переводимо PATH і автозапуск,
+// а стару папку програми прибираємо (моделі не чіпаємо — вони окремо).
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http;
@@ -28,8 +30,11 @@ public static class OllamaInstaller
     /// <summary>Ollama ставиться в папку даних Open Forge — поруч з моделями: «…\Open Forge\ollama» і «…\Open Forge\models».</summary>
     public static string DataDir => Path.Combine(DataLocation.Current, "ollama");
 
-    /// <summary>Куди поставимо Ollama — завжди в папку даних (ключ /DIR інсталятора, його підтримує сама Ollama).</summary>
-    public static string TargetDir => DataDir;
+    /// <summary>Куди поставимо Ollama за замовчуванням: обрана раніше папка або папка даних.</summary>
+    public static string TargetDir => SettingsStore.Current.OllamaDir is { Length: > 0 } dir ? dir : DataDir;
+
+    /// <summary>Де Ollama стоїть зараз (папка з ollama.exe), або null.</summary>
+    public static string? CurrentDir => OllamaService.FindApp(out _) is { } app ? Path.GetDirectoryName(app) : null;
 
     /// <summary>Чи Ollama встановлена в папці даних (тоді при перенесенні папки її теж треба зупиняти).</summary>
     public static bool InstalledInDataFolder => File.Exists(Path.Combine(DataDir, "ollama.exe"));
@@ -38,9 +43,11 @@ public static class OllamaInstaller
     /// Після перенесення папки даних Ollama лежить у новому місці: оновлюємо запис у PATH користувача
     /// й ярлик автозапуску («Ollama.lnk» у папці «Автозавантаження»), які інсталятор зробив на стару папку.
     /// </summary>
-    public static void RepointAfterMove(string oldDir)
+    public static void RepointAfterMove(string oldDir) => Repoint(oldDir, DataDir);
+
+    /// <summary>Перевести PATH користувача й ярлик автозапуску зі старої папки Ollama на нову.</summary>
+    public static void Repoint(string oldDir, string newDir)
     {
-        string newDir = DataDir;
         if (string.Equals(oldDir.TrimEnd('\\'), newDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
 
         string path = Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User) ?? "";
@@ -74,9 +81,10 @@ public static class OllamaInstaller
     }
 
     /// <summary>Чи вистачає місця. Повертає пояснення або null.</summary>
-    public static string? CheckSpace()
+    public static string? CheckSpace() => CheckSpace(TargetDir);
+
+    public static string? CheckSpace(string target)
     {
-        string target = TargetDir;
         long free = DataLocation.FreeSpace(target);
         // Інсталятор (~1–2 ГБ) лежить у папці даних; якщо це той самий диск — рахуємо разом.
         long need = NeedBytes + (2L << 30);
@@ -86,9 +94,14 @@ public static class OllamaInstaller
     }
 
     /// <summary>Завантажити, перевірити й встановити. Після успіху Ollama вже запущена (інсталятор сам її стартує).</summary>
-    public static async Task InstallAsync(IProgress<PullProgress> progress, CancellationToken ct)
+    public static Task InstallAsync(IProgress<PullProgress> progress, CancellationToken ct) => InstallAsync(TargetDir, progress, ct);
+
+    public static async Task InstallAsync(string target, IProgress<PullProgress> progress, CancellationToken ct)
     {
-        if (CheckSpace() is { } space) throw new FriendlyException(space);
+        target = Path.GetFullPath(target).TrimEnd('\\');
+        if (CheckSpace(target) is { } space) throw new FriendlyException(space);
+        string? oldDir = CurrentDir;
+        bool moving = oldDir != null && !string.Equals(Path.GetFullPath(oldDir).TrimEnd('\\'), target, StringComparison.OrdinalIgnoreCase);
 
         string dir = Path.Combine(DataLocation.Current, "downloads");
         Directory.CreateDirectory(dir);
@@ -106,8 +119,15 @@ public static class OllamaInstaller
             }
         }
 
+        if (oldDir != null)
+        {
+            // Працююча Ollama тримає свої файли — зупиняємо (разом зі значком біля годинника).
+            progress.Report(new PullProgress("Зупиняю Ollama", 0, 0));
+            OllamaService.Stop();
+            await Task.Delay(1500, ct).ConfigureAwait(false);
+        }
         progress.Report(new PullProgress("Встановлюю (1–2 хвилини)", 0, 0));
-        string target = TargetDir;
+        Directory.CreateDirectory(target);
         var psi = new ProcessStartInfo(setup)
         {
             UseShellExecute = false,
@@ -132,8 +152,15 @@ public static class OllamaInstaller
                 throw new FriendlyException($"Інсталятор Ollama завершився з помилкою (код {process.ExitCode}). Спробуй ще раз або встанови вручну з ollama.com.");
         }
 
-        if (OllamaService.FindApp(out _) == null)
+        SettingsStore.Update(s => s.OllamaDir = string.Equals(target, DataDir, StringComparison.OrdinalIgnoreCase) ? null : target);
+        if (!File.Exists(Path.Combine(target, "ollama.exe")) && OllamaService.FindApp(out _) == null)
             throw new FriendlyException("Інсталятор відпрацював, але Ollama не знайдено. Перезапусти Open Forge.");
+
+        if (moving)
+        {
+            Repoint(oldDir!, target);
+            RemoveOldProgram(oldDir!);
+        }
 
         TryDelete(setup);   // більше не потрібен — звільняємо місце
         progress.Report(new PullProgress("Запускаю Ollama", 0, 0));
@@ -206,6 +233,27 @@ public static class OllamaInstaller
             }
         }
         File.Move(part, file, true);
+    }
+
+    /// <summary>
+    /// Прибрати стару копію програми Ollama після перенесення. Лише якщо це справді папка програми
+    /// (є ollama.exe) і в ній немає моделей — моделі ніколи не видаляємо.
+    /// </summary>
+    static void RemoveOldProgram(string dir)
+    {
+        try
+        {
+            if (!File.Exists(Path.Combine(dir, "ollama.exe"))) return;
+            if (Directory.Exists(Path.Combine(dir, "models")) || Directory.Exists(Path.Combine(dir, "blobs")) ||
+                Directory.Exists(Path.Combine(dir, "manifests"))) return;
+            string root = Path.GetPathRoot(dir) ?? "";
+            if (string.Equals(dir.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+            Directory.Delete(dir, recursive: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Наприклад, Program Files без прав адміністратора — стара копія просто лишиться.
+        }
     }
 
     static void TryDelete(string path)

@@ -355,8 +355,10 @@
                                           Visibility="{Binding OllamaRunning, Converter={StaticResource Visible}}" />
                                 <MenuItem Header="Зупинити" c:Ui.Icon="Square" Command="{Binding StopOllamaCommand}"
                                           Visibility="{Binding OllamaRunning, Converter={StaticResource Visible}}" />
-                                <MenuItem Header="Встановити Ollama" c:Ui.Icon="Download" Command="{Binding InstallOllamaCommand}"
+                                <MenuItem Header="Встановити Ollama…" c:Ui.Icon="Download" Command="{Binding InstallOllamaCommand}"
                                           Visibility="{Binding OllamaInstalled, Converter={StaticResource InvertVisible}}" />
+                                <MenuItem Header="Перевстановити чи перенести на інший диск…" c:Ui.Icon="HardDrive" Command="{Binding InstallOllamaCommand}"
+                                          Visibility="{Binding OllamaInstalled, Converter={StaticResource Visible}}" />
                                 <MenuItem Header="Сайт Ollama" c:Ui.Icon="ExternalLink" Command="{Binding DownloadOllamaCommand}" />
                                 <Separator />
                                 <MenuItem Header="Каталог моделей" c:Ui.Icon="Package" Command="{Binding NavigateCommand}"
