@@ -47,6 +47,53 @@ public static class Magnitude
         AppPath != null ||
         Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".magnitude"));
 
+    // ── Де Magnitude зберігає моделі (ключ «modelsDirectory» у %USERPROFILE%\.magnitude\config.json) ──
+
+    static string ConfigFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".magnitude", "config.json");
+
+    public static string DefaultModelsDir => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".magnitude", "models");
+
+    /// <summary>Папка для моделей Magnitude поруч з усім іншим Open Forge (той самий диск, що й моделі Ollama).</summary>
+    public static string OurModelsDir => Path.Combine(DataLocation.Current, "magnitude-models");
+
+    /// <summary>Куди Magnitude зараз зберігає моделі.</summary>
+    public static string ModelsDir
+    {
+        get
+        {
+            try
+            {
+                if (File.Exists(ConfigFile) && JsonNode.Parse(File.ReadAllText(ConfigFile))?["modelsDirectory"]?.GetValue<string>() is { Length: > 0 } dir
+                    && Path.IsPathRooted(dir))
+                    return dir;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
+            return DefaultModelsDir;
+        }
+    }
+
+    public static bool UsesOurFolder => DataLocation.Same(ModelsDir, OurModelsDir);
+
+    /// <summary>
+    /// Зберігати моделі Magnitude в папці даних Open Forge: вже завантажені переносяться туди,
+    /// а в config.json записується «modelsDirectory» (інші налаштування Magnitude не змінюються).
+    /// Magnitude має бути закритий — нова папка діє з наступного запуску.
+    /// </summary>
+    public static async Task UseOurFolderAsync(IProgress<MoveProgress>? progress, CancellationToken ct)
+    {
+        string from = ModelsDir, to = OurModelsDir;
+        Directory.CreateDirectory(to);
+        if (!DataLocation.Same(from, to) && Directory.Exists(from))
+            await DataLocation.MoveTreeAsync(from, to, [], progress, ct).ConfigureAwait(false);
+
+        JsonObject config;
+        try { config = File.Exists(ConfigFile) ? JsonNode.Parse(File.ReadAllText(ConfigFile)) as JsonObject ?? new JsonObject() : new JsonObject(); }
+        catch (JsonException) { config = new JsonObject(); }
+        config["modelsDirectory"] = to;
+        Directory.CreateDirectory(Path.GetDirectoryName(ConfigFile)!);
+        File.WriteAllText(ConfigFile, config.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+    }
+
     /// <summary>Чи працює служба Magnitude.</summary>
     public static async Task<bool> RunningAsync(CancellationToken ct = default)
     {

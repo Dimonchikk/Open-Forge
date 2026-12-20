@@ -116,6 +116,13 @@ public partial class SettingsPage : UserControl
         magText.Children.Add(Kit.Text("Запускає великі моделі (наприклад, 35B-A3B), розкладаючи їх між відеокартою, оперативною пам'яттю й SSD. " +
                                       "Моделі для нього завантажуються в самій програмі Magnitude, а тут з'являються з позначкою «magnitude/».", "Text.Secondary"));
         magText.Children.Add(magStatus);
+        var magModels = Kit.Text("", "Text.Caption", wrap: false);
+        magModels.TextTrimming = TextTrimming.CharacterEllipsis;
+        var magMove = Kit.Button("Зберігати моделі тут", "HardDrive", "Button.Ghost", () => { });
+        magMove.HorizontalAlignment = HorizontalAlignment.Left;
+        magMove.Margin = new Thickness(-8, 4, 0, 0);
+        magText.Children.Add(magModels);
+        magText.Children.Add(magMove);
         var magRow = new DockPanel { Margin = new Thickness(16, 12, 16, 12) };
         var magRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         magAction.Margin = new Thickness(12, 0, 10, 0);
@@ -132,7 +139,7 @@ public partial class SettingsPage : UserControl
         magRow.Children.Add(magTitles);
         engines.Children.Add(magRow);
         modelSection.Children.Add(Kit.Card(engines));
-        _ = RefreshMagnitudeAsync(magStatus, magAction);
+        _ = RefreshMagnitudeAsync(magStatus, magAction, magModels, magMove);
 
         // Інструкція
         modelSection.Children.Add(Gap(Kit.Section("Інструкція для моделі", Tone.Accent, "SquarePen")));
@@ -215,8 +222,35 @@ public partial class SettingsPage : UserControl
         modelSection.Children.Add(Kit.Card(styleCard));
     }
 
-    async Task RefreshMagnitudeAsync(TextBlock status, Button action)
+    async Task RefreshMagnitudeAsync(TextBlock status, Button action, TextBlock modelsLine, Button move)
     {
+        // Де лежать (і куди завантажуватимуться) моделі Magnitude.
+        bool ours = Magnitude.UsesOurFolder;
+        modelsLine.Text = "Моделі: " + Magnitude.ModelsDir;
+        modelsLine.ToolTip = Magnitude.ModelsDir;
+        move.Visibility = ours ? Visibility.Collapsed : Visibility.Visible;
+        move.Content = $"Зберігати моделі в {Magnitude.OurModelsDir}";
+        move.Click += async (_, _) =>
+        {
+            if (await Magnitude.RunningAsync())
+            {
+                if (Vm is { } v) v.Error = "Спершу закрий Magnitude (значок біля годинника → Quit), щоб перенести його моделі.";
+                return;
+            }
+            move.IsEnabled = false;
+            var progress = new Progress<MoveProgress>(p => move.Content = $"Переношу… {p.Percent:0} %");
+            try
+            {
+                await Task.Run(() => Magnitude.UseOurFolderAsync(progress, CancellationToken.None));
+                Vm?.ShowNotice("Готово: Magnitude тепер зберігає моделі в " + Magnitude.OurModelsDir);
+            }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                if (Vm is { } v) v.Error = "Не вдалося перенести моделі Magnitude: " + e.Message;
+            }
+            BuildModel();
+        };
+
         bool running = await Magnitude.RunningAsync();
         bool installed = running || Magnitude.Installed;
         var models = running ? await Magnitude.ModelsAsync() : null;
@@ -226,7 +260,15 @@ public partial class SettingsPage : UserControl
         action.Content = running ? "Оновити" : installed ? "Запустити" : "Встановити";
         action.Click += async (_, _) =>
         {
-            if (!installed) { Launcher.Open(Magnitude.Site); return; }
+            if (!installed)
+            {
+                // Ще до першого запуску кажемо Magnitude зберігати моделі поруч з усім Open Forge (наприклад, на D:).
+                try { await Task.Run(() => Magnitude.UseOurFolderAsync(null, CancellationToken.None)); }
+                catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or ArgumentException) { }
+                Launcher.Open(Magnitude.Site);
+                BuildModel();
+                return;
+            }
             if (!running && Magnitude.AppPath is { } app) Launcher.Open(app);
             await Task.Delay(running ? 0 : 4000);
             if (Vm is { } vm) await vm.Chat.RefreshModelsAsync();
@@ -454,7 +496,7 @@ public partial class SettingsPage : UserControl
             await Task.Run(OllamaService.Stop);
             await Task.Run(() => DataLocation.AdoptOllamaModelsAsync(progress, CancellationToken.None));
         }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or ArgumentException)
         {
             vm.Error = "Не вдалося перенести моделі: " + ex.Message;
         }

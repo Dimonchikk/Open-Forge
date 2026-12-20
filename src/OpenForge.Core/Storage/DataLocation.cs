@@ -150,8 +150,16 @@ public static class DataLocation
         return a.StartsWith(b, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool Same(string a, string b) =>
-        string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+    public static bool Same(string a, string b)
+    {
+        // Порожній шлях (наприклад, змінна OLLAMA_MODELS не задана) ні з чим не збігається.
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b)) return false;
+        try
+        {
+            return string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
 
     // ── Моделі Ollama ──
 
@@ -250,7 +258,7 @@ public static class DataLocation
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         Environment.SetEnvironmentVariable("OLLAMA_MODELS", models, EnvironmentVariableTarget.Process);
-        if (!Same(Env(EnvironmentVariableTarget.User) ?? "", models))
+        if (Env(EnvironmentVariableTarget.User) is not { } user || !Same(user, models))
             Environment.SetEnvironmentVariable("OLLAMA_MODELS", models, EnvironmentVariableTarget.User);
     }
 
@@ -336,7 +344,7 @@ public static class DataLocation
     /// Перенести вміст папки. На тому самому диску — миттєве перейменування; на інший диск — копіювання з прогресом
     /// і видалення старого лише після того, як усе скопійовано.
     /// </summary>
-    static async Task MoveTreeAsync(string from, string to, string[] skip, IProgress<MoveProgress>? progress, CancellationToken ct)
+    internal static async Task MoveTreeAsync(string from, string to, string[] skip, IProgress<MoveProgress>? progress, CancellationToken ct)
     {
         if (!Directory.Exists(from)) return;
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
