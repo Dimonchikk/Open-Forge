@@ -49,6 +49,15 @@ public partial class SettingsPage : UserControl
         Body.Children.Insert(Body.Children.IndexOf(StorageSection), templatesSection);
         Body.Children.Insert(Body.Children.IndexOf(DeleteSection), aboutSection);
 
+        // «Загальні»: сповіщення Windows.
+        var notify = new ToggleSwitch { IsChecked = SettingsStore.Current.Notifications, VerticalAlignment = VerticalAlignment.Center };
+        notify.Checked += (_, _) => SettingsStore.Update(x => x.Notifications = true);
+        notify.Unchecked += (_, _) => SettingsStore.Update(x => x.Notifications = false);
+        LookSection.Children.Add(Gap(Kit.Section("Сповіщення", Tone.Danger, "Bell")));
+        LookSection.Children.Add(Kit.Card(Kit.Row("Сповіщати, коли все готово",
+            "Якщо вікно згорнуте чи ти в іншій програмі — Windows покаже сповіщення, коли модель відповіла чи агент закінчив роботу.",
+            null, notify)));
+
         BuildModel();
         BuildMemory();
         BuildAbout();
