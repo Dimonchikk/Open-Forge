@@ -410,7 +410,10 @@ public sealed partial class ChatViewModel : ObservableObject
         var a = await OllamaChat.AbilitiesAsync(model);
         if (!a.Thinking) return null;   // модель не міркує — нічого не надсилаємо (інакше Ollama відмовить)
         if (mode == "off") return false;
-        if (a.ThinkLevels.Count > 0) return a.ThinkLevels.Contains(mode) ? mode : null;
+        if (a.ThinkLevels.Count > 0)
+            return a.ThinkLevels.Contains(mode) ? mode
+                : mode == "on" ? (a.ThinkLevels.Contains("medium") ? "medium" : a.ThinkLevels.First())
+                : null;
         return true;   // «on» або рівень, якого ця модель не знає
     }
 
