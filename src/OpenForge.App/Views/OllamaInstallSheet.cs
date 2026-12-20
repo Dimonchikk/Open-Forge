@@ -58,7 +58,7 @@ public sealed class OllamaInstallSheet : UserControl
         change.Click += (_, _) => PickFolder();
         if (currentDir != null) rows.Children.Add(Row("FolderOpen", "Зараз", currentDir));
         rows.Children.Add(Row("Folder", "Куди", targetText, change));
-        rows.Children.Add(Row("HardDrive", "Місце", spaceText));
+        rows.Children.Add(Row("HardDrive", "Місце", spaceText, null));
         ShowTarget();
         rows.Children.Add(Row("Package", "Моделі", DataLocation.OllamaUsesDataFolder
             ? "у папці даних Open Forge"
