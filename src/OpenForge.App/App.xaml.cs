@@ -44,7 +44,10 @@ public partial class App : Application
 
         if (!gallery)
         {
-            single = new SingleInstance(() => Dispatcher.BeginInvoke(() => (MainWindow as Shell.MainWindow)?.BringToFront()));
+            single = new SingleInstance(
+                () => Dispatcher.BeginInvoke(() => (MainWindow as Shell.MainWindow)?.BringToFront()),
+                () => Dispatcher.BeginInvoke(() => (MainWindow as Shell.MainWindow)?.ShowUninstall()),
+                askUninstall: StartWithUninstall);
             if (!single.IsFirst)
             {
                 Shutdown();
@@ -60,6 +63,8 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // Програми й сервери, які запустив агент, не лишаються працювати після закриття Open Forge.
+        Core.Agent.AgentRunner.StopAll();
         single?.Dispose();
         base.OnExit(e);
     }

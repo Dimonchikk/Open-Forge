@@ -143,6 +143,8 @@
                                          Visibility="{Binding Chat.HasRecent, Converter={StaticResource Visible}}" />
                                 <TextBlock Text="Тут з'являться твої розмови." Style="{StaticResource Inspector.Hint}" Margin="10,0,10,0"
                                            Visibility="{Binding Chat.HasRecent, Converter={StaticResource InvertVisible}}" />
+                                <TextBlock Text="{Binding Chat.MoreChatsText}" Style="{StaticResource Inspector.Hint}" Margin="10,6,10,0"
+                                           Visibility="{Binding Chat.MoreChatsText, Converter={StaticResource TextVisible}}" />
                             </StackPanel>
 
                             <!-- Режим «Код» -->
@@ -156,8 +158,45 @@
                                     </ListBoxItem>
                                 </ListBox>
                                 <c:TrackedText Text="Проєкти" Style="{StaticResource Sidebar.Header}" />
+                                <ListBox Style="{StaticResource Sidebar.List}" ItemsSource="{Binding Projects}"
+                                         SelectedValuePath="Folder" SelectedValue="{Binding ProjectFolder, Mode=OneWay}"
+                                         Visibility="{Binding HasProjects, Converter={StaticResource Visible}}">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource Sidebar.Item}">
+                                            <Setter Property="ToolTip" Value="{Binding Folder}" />
+                                            <Setter Property="ContextMenu">
+                                                <Setter.Value>
+                                                    <ContextMenu>
+                                                        <MenuItem Header="Прибрати зі списку" c:Ui.Icon="X"
+                                                                  Command="{Binding PlacementTarget.Tag.ForgetProjectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                                                  CommandParameter="{Binding Folder}" />
+                                                    </ContextMenu>
+                                                </Setter.Value>
+                                            </Setter>
+                                            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch"
+                                                    Command="{Binding DataContext.OpenProjectCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    CommandParameter="{Binding Folder}" Cursor="Hand" Focusable="False">
+                                                <Button.Template>
+                                                    <ControlTemplate TargetType="Button">
+                                                        <ContentPresenter />
+                                                    </ControlTemplate>
+                                                </Button.Template>
+                                                <StackPanel Orientation="Horizontal" Background="Transparent">
+                                                    <c:Icon Kind="Folder" Foreground="{DynamicResource Brush.Teal}" Margin="0,0,10,0" />
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
                                 <TextBlock Style="{StaticResource Inspector.Hint}" Margin="10,0,10,0"
-                                           Text="{Binding ProjectHint}" />
+                                           Text="Обери папку — агент працюватиме лише в ній. Останні папки з'являться тут."
+                                           Visibility="{Binding HasProjects, Converter={StaticResource InvertVisible}}" />
                             </StackPanel>
 
                             <!-- Спільне для обох режимів -->
@@ -280,8 +319,9 @@
                     <Grid>
                         <ContentControl x:Name="PageHost" Focusable="False" />
 
-                        <!-- Коротке повідомлення «готово» внизу. -->
-                        <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16,12,16,0" MaxWidth="620" Panel.ZIndex="10"
+                        <!-- Повідомлення «готово» і про помилку — одне під одним угорі, не перекриваючи. -->
+                        <StackPanel VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16,12,16,0" MaxWidth="620" Panel.ZIndex="10">
+                        <Border Margin="0,0,0,8"
                                 Background="{DynamicResource Brush.ElevatedBg}" CornerRadius="12" Padding="14,10,8,10"
                                 BorderBrush="{DynamicResource Brush.CardStroke}" BorderThickness="1" Effect="{DynamicResource Effect.Popup}">
                             <Border.Style>
@@ -301,8 +341,7 @@
                             </DockPanel>
                         </Border>
 
-                        <!-- Повідомлення про помилку внизу. -->
-                        <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16,12,16,0" MaxWidth="620" Panel.ZIndex="10"
+                        <Border Margin="0,0,0,8"
                                 Background="{DynamicResource Brush.ElevatedBg}" CornerRadius="12" Padding="14,10,8,10"
                                 BorderBrush="{DynamicResource Brush.CardStroke}" BorderThickness="1" Effect="{DynamicResource Effect.Popup}">
                             <Border.Style>
@@ -321,6 +360,7 @@
                                 <TextBlock Text="{Binding Error}" Style="{StaticResource Text.Body}" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
                             </DockPanel>
                         </Border>
+                        </StackPanel>
                     </Grid>
 
                     <!-- ── Права панель ── -->
@@ -415,8 +455,22 @@
                                             <TextBlock Text="Прогрес" />
                                         </StackPanel>
                                     </Expander.Header>
-                                    <TextBlock Style="{StaticResource Inspector.Hint}"
-                                               Text="Коли агент візьметься за завдання, тут з'явиться його план — кроки з галочками й поточна дія." />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Inspector.Hint}"
+                                                   Text="Коли агент візьметься за завдання, тут з'являться його кроки — з галочками й поточною дією."
+                                                   Visibility="{Binding HasAgentSteps, Converter={StaticResource InvertVisible}}" />
+                                        <ItemsControl ItemsSource="{Binding AgentSteps}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="10,3,10,3">
+                                                        <c:StatusDot DockPanel.Dock="Left" Tone="{Binding Tone}" IsPulsing="{Binding Running}"
+                                                                     VerticalAlignment="Top" Margin="0,6,8,0" />
+                                                        <TextBlock Text="{Binding Title}" FontSize="12" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
                                 </Expander>
 
                                 <!-- Результати -->
@@ -427,8 +481,24 @@
                                             <TextBlock Text="Результати" />
                                         </StackPanel>
                                     </Expander.Header>
-                                    <TextBlock Style="{StaticResource Inspector.Hint}"
-                                               Text="Файли, які створить агент, і документи, що ти вкладеш у чат, з'являться тут — відкриваються одним кліком." />
+                                    <StackPanel>
+                                        <TextBlock Style="{StaticResource Inspector.Hint}"
+                                                   Text="Файли, які створить чи змінить агент, з'являться тут — відкриваються одним кліком."
+                                                   Visibility="{Binding HasAgentFiles, Converter={StaticResource InvertVisible}}" />
+                                        <ItemsControl ItemsSource="{Binding AgentFiles}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Style="{StaticResource Button.Ghost}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                            c:Ui.Icon="FileCode" ToolTip="{Binding}" Margin="2,0,2,0"
+                                                            Command="{Binding DataContext.OpenPathCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                            CommandParameter="{Binding}">
+                                                        <TextBlock Text="{Binding Converter={x:Static c:FileNameConverter.Instance}}" FontSize="12"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
                                 </Expander>
                             </StackPanel>
                         </ScrollViewer>

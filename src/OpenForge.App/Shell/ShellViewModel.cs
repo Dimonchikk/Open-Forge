@@ -22,6 +22,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public ShellViewModel()
     {
         sidebarOpen = !SettingsStore.Current.SidebarCollapsed;
+        RefreshProjects();
         Models.InstallOllamaRequested += () => InstallOllamaRequested?.Invoke();
         Models.Notify += (text, isError) =>
         {
@@ -52,6 +53,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _ = RefreshOllamaAsync();
         _ = Task.Run(() => MonitorLoopAsync(life.Token));
         _ = Task.Run(() => Specs = HardwareInfo.Specs);
+        _ = CheckUpdateAsync();
     }
 
     // ── Режим і розділ ──
@@ -93,7 +95,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>Заголовок на панелі інструментів: у чаті — назва розмови, інакше — назва розділу.</summary>
     public string ToolbarTitle
     {
-        get => Page == Page.Chat ? Chat.Title : Info.Title;
+        // Розділи з власним великим заголовком не дублюють його на панелі інструментів.
+        get => Page == Page.Chat ? Chat.Title : Page == Page.Code && ProjectFolder == null ? Info.Title : "";
     }
 
     /// <summary>Підпис головної кнопки бічного меню.</summary>
@@ -173,7 +176,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     // ── Папка проєкту (режим «Код») ──
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ProjectText), nameof(ProjectHint), nameof(HasPageAction))]
+    [NotifyPropertyChangedFor(nameof(ProjectText), nameof(ProjectHint), nameof(HasPageAction), nameof(ToolbarTitle))]
     string? projectFolder = SettingsStore.Current.RecentProjects.FirstOrDefault(System.IO.Directory.Exists);
 
     public string ProjectText => ProjectFolder ?? "Папку проєкту ще не обрано";
@@ -182,6 +185,80 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         ? System.IO.Path.GetFileName(f.TrimEnd('\\', '/')) is { Length: > 0 } name ? name : f
         : "Обери папку — агент працюватиме лише в ній.";
 
+    /// <summary>Останні папки проєктів для бічного меню режиму «Код».</summary>
+    public System.Collections.ObjectModel.ObservableCollection<ProjectRow> Projects { get; } = [];
+
+    void RefreshProjects()
+    {
+        Projects.Clear();
+        foreach (string f in SettingsStore.Current.RecentProjects.Where(Directory.Exists))
+            Projects.Add(new ProjectRow(Path.GetFileName(f.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : f, f));
+        OnPropertyChanged(nameof(HasProjects));
+    }
+
+    public bool HasProjects => Projects.Count > 0;
+
+    partial void OnProjectFolderChanged(string? value)
+    {
+        if (value == null) return;
+        SettingsStore.Update(st =>
+        {
+            st.RecentProjects.RemoveAll(p => string.Equals(p, value, StringComparison.OrdinalIgnoreCase));
+            st.RecentProjects.Insert(0, value);
+            if (st.RecentProjects.Count > 12) st.RecentProjects.RemoveRange(12, st.RecentProjects.Count - 12);
+        });
+        RefreshProjects();
+        Page = Page.Code;
+    }
+
+    [RelayCommand]
+    void OpenProject(string folder)
+    {
+        if (!Directory.Exists(folder))
+        {
+            Error = "Папку «" + folder + "» не знайдено — можливо, її перенесли або видалили.";
+            ForgetProject(folder);
+            return;
+        }
+        if (string.Equals(folder, ProjectFolder, StringComparison.OrdinalIgnoreCase)) Page = Page.Code;
+        else ProjectFolder = folder;
+    }
+
+    [RelayCommand]
+    void ForgetProject(string folder)
+    {
+        SettingsStore.Update(st => st.RecentProjects.RemoveAll(p => string.Equals(p, folder, StringComparison.OrdinalIgnoreCase)));
+        RefreshProjects();
+    }
+
+    // ── Права панель у режимі «Код»: кроки агента й створені файли ──
+
+    [ObservableProperty] System.Collections.ObjectModel.ObservableCollection<AgentStepRow> agentSteps = [];
+    [ObservableProperty] System.Collections.ObjectModel.ObservableCollection<string> agentFiles = [];
+    [ObservableProperty] bool hasAgentSteps;
+    [ObservableProperty] bool hasAgentFiles;
+
+    /// <summary>Сторінка «Код» показує в правій панелі кроки й файли поточного проєкту.</summary>
+    public void ShowAgentPanel(System.Collections.ObjectModel.ObservableCollection<AgentStepRow> steps,
+                               System.Collections.ObjectModel.ObservableCollection<string> files)
+    {
+        AgentSteps = steps;
+        AgentFiles = files;
+        RefreshAgentPanel();
+    }
+
+    public void RefreshAgentPanel()
+    {
+        HasAgentSteps = AgentSteps.Count > 0;
+        HasAgentFiles = AgentFiles.Count > 0;
+    }
+
+    [RelayCommand]
+    static void OpenPath(string path)
+    {
+        if (File.Exists(path) || Directory.Exists(path)) Launcher.Open(path);
+    }
+
     [RelayCommand]
     void PickProject()
     {
@@ -189,8 +266,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         if (ProjectFolder != null) dialog.InitialDirectory = ProjectFolder;
         if (dialog.ShowDialog() == true)
         {
-            ProjectFolder = dialog.FolderName;
-            Page = Page.Code;
+            if (string.Equals(dialog.FolderName, ProjectFolder, StringComparison.OrdinalIgnoreCase)) Page = Page.Code;
+            else ProjectFolder = dialog.FolderName;
         }
     }
 
@@ -410,14 +487,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty] string? notice;
     CancellationTokenSource? noticeTimer;
 
-    public async void ShowNotice(string text)
+    public void ShowNotice(string text) => ShowNotice(text, 5);
+
+    public async void ShowNotice(string text, int seconds)
     {
         noticeTimer?.Cancel();
         var timer = noticeTimer = new CancellationTokenSource();
         Notice = text;
         try
         {
-            await Task.Delay(5000, timer.Token);
+            await Task.Delay(seconds * 1000, timer.Token);
             Notice = null;
         }
         catch (TaskCanceledException)
@@ -427,6 +506,21 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand] void DismissNotice() => Notice = null;
+
+    /// <summary>Раз на добу тихо перевірити, чи вийшла нова версія (і сказати про це).</summary>
+    async Task CheckUpdateAsync()
+    {
+        try
+        {
+            if ((DateTime.UtcNow - SettingsStore.Current.LastUpdateCheck).TotalHours < 20) return;
+            await Task.Delay(TimeSpan.FromSeconds(15), life.Token);
+            var update = await Services.Updates.AvailableAsync(life.Token);
+            SettingsStore.Update(s => s.LastUpdateCheck = DateTime.UtcNow);
+            if (update != null)
+                ShowNotice($"Вийшла нова версія Open Forge {update.Version}. Оновити: «Налаштування» → «Про програму».", 15);
+        }
+        catch (OperationCanceledException) { }
+    }
 
     /// <summary>Повідомлення про помилку для показу внизу вікна (людською мовою).</summary>
     [ObservableProperty] string? error;
@@ -487,3 +581,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
 /// <summary>Рядок таблички «Сховище»: що це, скільки займає і яку частку від усього.</summary>
 public sealed record StorageRow(string Name, string Icon, string Size, double Share, string Folder);
+
+/// <summary>Папка проєкту в бічному меню режиму «Код».</summary>
+public sealed record ProjectRow(string Name, string Folder);
+
+/// <summary>Крок агента в правій панелі: назва й стан (виконується / готово / помилка).</summary>
+public sealed partial class AgentStepRow : ObservableObject
+{
+    public AgentStepRow(string title) => Title = title;
+
+    public string Title { get; }
+
+    [ObservableProperty] string tone = "Warning";
+    [ObservableProperty] bool running = true;
+}

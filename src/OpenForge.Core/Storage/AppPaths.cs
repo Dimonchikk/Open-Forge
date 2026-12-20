@@ -26,6 +26,7 @@ public static class AppPaths
     public static string Knowledge => Dir("knowledge");
     public static string Prompts => Dir("prompts");
     public static string Logs => Dir("logs");
+    public static string Agent => Dir("agent");
 
     /// <summary>Моделі Ollama (Ollama дізнається про цю папку зі змінної OLLAMA_MODELS).</summary>
     public static string Models => Dir("models");

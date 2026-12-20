@@ -28,6 +28,9 @@ public static class HardwareInfo
     /// <summary>Характеристики ПК (визначаються один раз; перший виклик — кілька сотень мс, краще з фонового потоку).</summary>
     public static PcSpecs Specs => Cached.Value;
 
+    /// <summary>Характеристики, якщо їх уже визначено (без очікування), інакше null.</summary>
+    public static PcSpecs? SpecsIfReady => Cached.IsValueCreated ? Cached.Value : null;
+
     static PcSpecs DetectNow()
     {
         double ram = 0;

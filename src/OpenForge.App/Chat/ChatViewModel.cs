@@ -17,6 +17,12 @@ using OpenForge.Core.Storage;
 namespace OpenForge.App.Chat;
 
 /// <summary>Вкладення, ще не надіслане: картинка (base64) або текст файлу.</summary>
+/// <summary>Пункт перемикача «Думати»: ключ для Ollama і підпис.</summary>
+public sealed record ThinkOption(string Key, string Label)
+{
+    public override string ToString() => Label;
+}
+
 public sealed record PendingAttachment(string Name, bool IsImage, string Data, BitmapImage? Thumb, int Chars);
 
 public sealed partial class ChatViewModel : ObservableObject
@@ -60,6 +66,11 @@ public sealed partial class ChatViewModel : ObservableObject
     [ObservableProperty] string search = "";
     partial void OnSearchChanged(string value) => RefreshList();
 
+    const int MaxRecent = 300;
+
+    /// <summary>Підказка під списком, коли чатів більше, ніж показано.</summary>
+    [ObservableProperty] string moreChatsText = "";
+
     public bool HasPinned => Pinned.Count > 0;
     public bool HasRecent => Recent.Count > 0;
 
@@ -67,7 +78,11 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         var all = ChatStore.Search(Search);
         Sync(Pinned, all.Where(c => c.Pinned).ToList());
-        Sync(Recent, all.Where(c => !c.Pinned).Take(200).ToList());
+        var recent = all.Where(c => !c.Pinned).ToList();
+        Sync(Recent, recent.Take(MaxRecent).ToList());
+        MoreChatsText = recent.Count > MaxRecent
+            ? $"Ще {recent.Count - MaxRecent} старіших чатів — знайди їх пошуком угорі."
+            : "";
         OnPropertyChanged(nameof(HasPinned));
         OnPropertyChanged(nameof(HasRecent));
         OnPropertyChanged(nameof(CurrentId));
@@ -97,6 +112,7 @@ public sealed partial class ChatViewModel : ObservableObject
     public void NewChat()
     {
         if (Busy) Stop();
+        Speech.Stop();
         conversation = null;
         Messages.Clear();
         Input = "";
@@ -110,6 +126,7 @@ public sealed partial class ChatViewModel : ObservableObject
     public void Open(string id)
     {
         if (Busy) Stop();
+        Speech.Stop();
         if (ChatStore.Open(id) is not { } c)
         {
             Notify?.Invoke("Цей чат не вдалося відкрити — файл зник або пошкоджений.", true);
@@ -187,6 +204,7 @@ public sealed partial class ChatViewModel : ObservableObject
         if (Model != name) return;
         ModelSeesImages = a.Vision;
         ModelThinks = a.Thinking;
+        if (a.Thinking) FillThinkOptions(a.ThinkLevels);
         if (a.ContextLength > 0 && SettingsStore.Current.ContextSize > a.ContextLength)
             Notify?.Invoke($"Модель «{name}» пам'ятає до {a.ContextLength / 1024}K токенів — більше налаштувати не вийде.", false);
     }
@@ -272,6 +290,9 @@ public sealed partial class ChatViewModel : ObservableObject
     {
         if (conversation == null || Model == null) return;
         string model = Model;
+        // Розмова, якій належить відповідь: поки модель пише, можна відкрити інший чат —
+        // відповідь має потрапити саме сюди, а не в той, що відкритий у кінці.
+        var conv = conversation;
         var stored = new StoredMessage { Role = "assistant", Model = model };
         var item = new MessageItem(stored) { Streaming = true };
         Messages.Add(item);
@@ -280,7 +301,7 @@ public sealed partial class ChatViewModel : ObservableObject
         work = new CancellationTokenSource();
         var ct = work.Token;
 
-        var (turns, sources, instructionTokens, fileTokens) = BuildTurns(conversation.Messages);
+        var (turns, sources, instructionTokens, fileTokens) = BuildTurns(conv.Messages);
         foreach (var s in sources) item.Sources.Add(s);
         var options = new ChatOptions
         {
@@ -299,6 +320,9 @@ public sealed partial class ChatViewModel : ObservableObject
         {
             if (!dirty) return;
             dirty = false;
+            // Довгу відповідь перемальовуємо рідше — інакше стрічка гальмує.
+            int length = content.Length + thinking.Length;
+            flush.Interval = TimeSpan.FromMilliseconds(length < 3000 ? 70 : length < 10000 ? 200 : 450);
             item.Thinking = thinking.ToString();
             item.Text = Library.ExtractProposals(content.ToString()).Text;
             if (thinkStart >= 0) item.ThinkSeconds = (thinkEnd >= 0 ? thinkEnd : clock.Elapsed.TotalSeconds) - thinkStart;
@@ -362,14 +386,17 @@ public sealed partial class ChatViewModel : ObservableObject
         if (skill is { } s1) item.Proposals.Add(new Proposal(true, s1.Name, s1.Description, s1.Body));
         if (memory is { Length: > 0 } fact) item.Proposals.Add(new Proposal(false, fact, "", fact));
 
-        if (clean.Length > 0 || thinking.Length > 0)
+        // Чат видалили, поки модель писала, — відповідь нікуди не зберігаємо (інакше він «воскрес» би).
+        bool deleted = !ChatStore.Exists(conv.Id);
+        if ((clean.Length > 0 || thinking.Length > 0) && !deleted)
         {
             item.Commit();
-            conversation.Messages.Add(stored);
-            ChatStore.Save(conversation);
+            conv.Messages.Add(stored);
+            ChatStore.Save(conv);
         }
         RegenerateCommand.NotifyCanExecuteChanged();
         CompactConversationCommand.NotifyCanExecuteChanged();
+        if (!ReferenceEquals(conv, conversation)) return;   // на екрані вже інший чат
 
         if (promptTokens > 0)
             UpdateMemory(instructionTokens, Math.Max(0, promptTokens - instructionTokens - fileTokens) + answerTokens, fileTokens);
@@ -384,7 +411,7 @@ public sealed partial class ChatViewModel : ObservableObject
         if (!a.Thinking) return null;   // модель не міркує — нічого не надсилаємо (інакше Ollama відмовить)
         if (mode == "off") return false;
         if (a.ThinkLevels.Count > 0) return a.ThinkLevels.Contains(mode) ? mode : null;
-        return true;
+        return true;   // «on» або рівень, якого ця модель не знає
     }
 
     /// <summary>Зібрати запит: інструкція (+ навички, пам'ять, уривки зі «Знань») і стільки історії, скільки влазить у пам'ять.</summary>
@@ -429,8 +456,8 @@ public sealed partial class ChatViewModel : ObservableObject
                 _ => new ChatTurn("assistant", m.Content),
             };
             int cost = Tokens(turn.Content) + (m.Images?.Count ?? 0) * 600;
-            if (m.Files != null) fileTokens += m.Files.Sum(f => Tokens(f.Text));
             if (picked.Count > 0 && cost > budget) break;
+            if (m.Files != null) fileTokens += m.Files.Sum(f => Tokens(f.Text));
             budget -= cost;
             picked.Insert(0, turn);
         }
@@ -492,10 +519,41 @@ public sealed partial class ChatViewModel : ObservableObject
         int index = Messages.IndexOf(item);
         if (index < 0) return;
         Input = item.Text;
+        // Вкладені фото й файли повертаються в поле вводу разом з текстом.
+        Attachments.Clear();
+        foreach (string img in item.Stored.Images ?? [])
+            Attachments.Add(new PendingAttachment($"Фото {Attachments.Count + 1}.png", true, img, MessageItem.Thumbnail(img), 0));
+        foreach (var f in item.Stored.Files ?? [])
+            Attachments.Add(new PendingAttachment(f.Name, false, f.Text, null, f.Chars));
         while (Messages.Count > index) Messages.RemoveAt(Messages.Count - 1);
         conversation.Messages.RemoveRange(index, conversation.Messages.Count - index);
         if (conversation.Messages.Count > 0) ChatStore.Save(conversation);
         else ChatStore.Delete(conversation.Id);
+        EstimateMemory();
+    }
+
+    /// <summary>Видалити повідомлення. Своє — разом із відповіддю моделі на нього.</summary>
+    [RelayCommand]
+    void DeleteMessage(MessageItem item)
+    {
+        if (Busy || conversation == null) return;
+        int index = Messages.IndexOf(item);
+        if (index < 0) return;
+        int count = item.IsUser && index + 1 < Messages.Count && Messages[index + 1].IsAssistant ? 2 : 1;
+        for (int i = 0; i < count; i++)
+        {
+            conversation.Messages.Remove(Messages[index].Stored);
+            Messages.RemoveAt(index);
+        }
+        if (conversation.Messages.Count > 0) ChatStore.Save(conversation, touch: false);
+        else
+        {
+            ChatStore.Delete(conversation.Id);
+            conversation = null;
+            OnPropertyChanged(nameof(CurrentId));
+            OnPropertyChanged(nameof(Title));
+        }
+        RegenerateCommand.NotifyCanExecuteChanged();
         EstimateMemory();
     }
 
@@ -529,7 +587,7 @@ public sealed partial class ChatViewModel : ObservableObject
             else
             {
                 Library.Remember(p.Body);
-                p.Outcome = "Запам'ятала. Змінити чи видалити — «Промти» → «Про тебе».";
+                p.Outcome = "Запам'ятала. Змінити чи видалити — «Налаштування» → «Пам'ять і навички».";
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -621,8 +679,11 @@ public sealed partial class ChatViewModel : ObservableObject
             transcript.Append(m.Role switch { "user" => "Користувач", "summary" => "Попередній переказ", _ => "Асистент" })
                 .Append(": ").Append(WithFiles(m)).Append("\n\n");
 
+        var conv = conversation;
         Busy = true;
         Status = "Стискаю розмову…";
+        work = new CancellationTokenSource();
+        var ct = work.Token;
         try
         {
             string summary = await OllamaChat.CompleteAsync(Model,
@@ -630,8 +691,9 @@ public sealed partial class ChatViewModel : ObservableObject
                 new ChatTurn("system", "Ти стискаєш розмову, щоб звільнити пам'ять. Перекажи її стисло, але збережи все важливе: " +
                                        "факти, рішення, імена, числа, код (коротко), домовленості й відкриті питання. Пиши українською, списком."),
                 new ChatTurn("user", transcript.ToString()),
-            ], new ChatOptions { ContextSize = SettingsStore.Current.ContextSize, Temperature = 0.2 });
+            ], new ChatOptions { ContextSize = SettingsStore.Current.ContextSize, Temperature = 0.2 }, ct);
             if (summary.Length == 0) throw new FriendlyException("Модель повернула порожній переказ.");
+            if (!ReferenceEquals(conv, conversation)) return;   // поки стискали, відкрили інший чат
 
             conversation.Messages.RemoveRange(0, old.Count);
             conversation.Messages.Insert(0, new StoredMessage { Role = "summary", Content = summary, Model = Model });
@@ -647,13 +709,78 @@ public sealed partial class ChatViewModel : ObservableObject
         }
         catch (OperationCanceledException)
         {
-            // Зупинено.
+            Notify?.Invoke("Стискання зупинено — розмова лишилась як була.", false);
+        }
+        catch (Exception e) when (e is IOException or System.Net.Http.HttpRequestException)
+        {
+            Notify?.Invoke("Не вдалося стиснути: зв'язок з Ollama обірвався.", true);
         }
         finally
         {
+            work?.Dispose();
+            work = null;
             Busy = false;
             Status = "";
         }
+    }
+
+    // ═════════════ «Думати» ═════════════
+
+    /// <summary>Варіанти перемикача «Думати» для поточної моделі (у GPT-OSS — рівні).</summary>
+    public ObservableCollection<ThinkOption> ThinkOptions { get; } = [];
+
+    [ObservableProperty] ThinkOption? thinkChoice;
+
+    partial void OnThinkChoiceChanged(ThinkOption? value)
+    {
+        if (value != null && !fillingThink) SettingsStore.Update(s => s.ThinkMode = value.Key);
+    }
+
+    bool fillingThink;
+
+    void FillThinkOptions(IReadOnlyCollection<string> levels)
+    {
+        fillingThink = true;
+        try
+        {
+            ThinkOptions.Clear();
+            ThinkOptions.Add(new ThinkOption("off", "Не думати"));
+            ThinkOptions.Add(new ThinkOption("auto", "Думати: авто"));
+            if (levels.Count > 0)
+                foreach (string l in levels)
+                    ThinkOptions.Add(new ThinkOption(l, l switch { "low" => "Думати: мало", "medium" => "Думати: середньо", "high" => "Думати: довго", _ => "Думати: " + l }));
+            else ThinkOptions.Add(new ThinkOption("on", "Думати"));
+            string mode = SettingsStore.Current.ThinkMode;
+            ThinkChoice = ThinkOptions.FirstOrDefault(o => o.Key == mode)
+                          ?? (mode is "low" or "medium" or "high" ? ThinkOptions.FirstOrDefault(o => o.Key == "on") : null)
+                          ?? ThinkOptions[1];
+        }
+        finally { fillingThink = false; }
+    }
+
+    // ═════════════ «Слухати» ═════════════
+
+    [ObservableProperty] MessageItem? speaking;
+
+    [RelayCommand]
+    void Speak(MessageItem item)
+    {
+        bool same = ReferenceEquals(Speaking, item);
+        Speech.Stop();
+        Speaking = null;
+        if (same || string.IsNullOrWhiteSpace(item.Text)) return;
+        Speaking = item;
+        item.IsSpeaking = true;
+        Speech.Say(item.Text, () => Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            item.IsSpeaking = false;
+            if (ReferenceEquals(Speaking, item)) Speaking = null;
+        }), error => Notify?.Invoke(error, true));
+    }
+
+    partial void OnSpeakingChanged(MessageItem? oldValue, MessageItem? newValue)
+    {
+        if (oldValue != null) oldValue.IsSpeaking = false;
     }
 
     /// <summary>Вставити шаблон промту в поле вводу (зі значеннями змінних).</summary>

@@ -1,14 +1,17 @@
 // Open Forge — «Код»: агент працює в обраній папці проєкту. Ти пишеш завдання — модель сама створює файли,
 // запускає команди й програми, робить скріншоти й виправляє помилки. Кожен крок видно (✓ / ✗), його можна
 // розгорнути: вивід команди, вміст файлу, знімок вікна. Дозволи: «Питати завжди» / «Авто» / «Повний доступ».
+// Розмова кожного проєкту зберігається на диск — після перезапуску програми все видно, і «продовжуй» працює.
+// Кроки й створені файли дублюються в правій панелі («Прогрес», «Результати»).
+using System.Collections.ObjectModel;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using OpenForge.App.Controls;
-using OpenForge.App.Services;
 using OpenForge.App.Shell;
 using OpenForge.Core.Agent;
 using OpenForge.Core.Chat;
@@ -19,11 +22,23 @@ namespace OpenForge.App.Views;
 
 public sealed class CodePage : UserControl
 {
-    /// <summary>Розмова з агентом в одній папці: свій агент і своя стрічка кроків.</summary>
+    /// <summary>Розмова з агентом в одній папці: свій агент, своя стрічка, свої кроки й файли.</summary>
     sealed class Session
     {
         public required AgentRunner Runner;
-        public readonly StackPanel Feed = new();
+        public required AgentSessionData Data;
+        public readonly StackPanel Feed = new() { Margin = new Thickness(8, 0, 8, 12) };
+        public readonly ObservableCollection<AgentStepRow> Steps = [];
+        public readonly ObservableCollection<string> Files = [];
+        public CancellationTokenSource? Work;
+        public string Status = "";
+
+        // Поточний блок тексту моделі (дописується шматочками).
+        public MarkdownView? Answer;
+        public AgentFeedEntry? AnswerEntry;
+        public readonly StringBuilder AnswerText = new();
+        public DateTime LastPaint;
+        public readonly Dictionary<AgentStep, (Pill Pill, TextBlock Summary, StackPanel Details, Button Head, AgentStepRow Row)> Running = [];
     }
 
     readonly ShellViewModel vm;
@@ -38,12 +53,7 @@ public sealed class CodePage : UserControl
     readonly TextBox input;
     readonly Button send, stop;
     readonly TextBlock status = Kit.Text("", "Text.Caption", wrap: false);
-    CancellationTokenSource? work;
-
-    // Поточний блок тексту моделі (дописується шматочками).
-    MarkdownView? answer;
-    readonly System.Text.StringBuilder answerText = new();
-    DateTime lastPaint;
+    readonly StatusDot busyDot = new() { Tone = Tone.Success, IsPulsing = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 8, 0) };
 
     public CodePage(ShellViewModel vm)
     {
@@ -56,7 +66,7 @@ public sealed class CodePage : UserControl
         void Act(Button b) { b.Margin = new Thickness(8, 0, 0, 0); actions.Children.Add(b); }
         Act(Kit.Button("Відкрити папку", "FolderOpen", click: () => { if (vm.ProjectFolder is { } f) Launcher.Open(f); }));
         Act(Kit.Button("Інша папка", "FolderCode", click: () => vm.PickProjectCommand.Execute(null)));
-        Act(Kit.Button("Нова розмова", "MessageSquarePlus", click: NewConversation));
+        Act(Kit.Button("Нова розмова", "MessageSquarePlus", click: () => _ = NewConversationAsync()));
         DockPanel.SetDock(actions, Dock.Right);
         head.Children.Add(actions);
         var titles = new StackPanel();
@@ -99,15 +109,18 @@ public sealed class CodePage : UserControl
             }
         };
         send = Kit.Button("Надіслати", "Send", "Button.Primary", () => _ = RunAsync());
-        stop = Kit.Button("Зупинити", "Square", "Button.Destructive", () => work?.Cancel());
+        stop = Kit.Button("Зупинити", "Square", "Button.Destructive", () => current?.Work?.Cancel());
         stop.Visibility = Visibility.Collapsed;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 0, 0) };
         buttons.Children.Add(stop);
         buttons.Children.Add(send);
         var bottom = new DockPanel { Margin = new Thickness(8, 8, 8, 0) };
-        status.Margin = new Thickness(2, 0, 0, 6);
-        DockPanel.SetDock(status, Dock.Top);
-        bottom.Children.Add(status);
+        var statusLine = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 0, 6), MinHeight = 18 };
+        statusLine.Children.Add(busyDot);
+        statusLine.Children.Add(status);
+        busyDot.Visibility = Visibility.Collapsed;
+        DockPanel.SetDock(statusLine, Dock.Top);
+        bottom.Children.Add(statusLine);
         DockPanel.SetDock(buttons, Dock.Right);
         bottom.Children.Add(buttons);
         bottom.Children.Add(input);
@@ -120,6 +133,12 @@ public sealed class CodePage : UserControl
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ShellViewModel.ProjectFolder)) Dispatcher.BeginInvoke(SwitchProject);
+        };
+        // Завантажили чи видалили модель — список оновлюється одразу.
+        vm.Chat.Models.CollectionChanged += (_, _) => Dispatcher.BeginInvoke(FillModels);
+        IsVisibleChanged += (_, e) =>
+        {
+            if (e.NewValue is true && current != null) vm.ShowAgentPanel(current.Steps, current.Files);
         };
         Loaded += async (_, _) =>
         {
@@ -143,51 +162,90 @@ public sealed class CodePage : UserControl
         ?? vm.Chat.Models.FirstOrDefault(m => m.Contains("qwen", StringComparison.OrdinalIgnoreCase))
         ?? vm.Chat.Models.FirstOrDefault();
 
+    // ── Проєкти ──
+
     void SwitchProject()
     {
         if (vm.ProjectFolder is not { } folder) return;
-        if (current != null && string.Equals(current.Runner.Folder, Path.GetFullPath(folder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return;
-        if (work != null) work.Cancel();
+        string full = Path.GetFullPath(folder).TrimEnd('\\', '/');
+        if (current != null && string.Equals(current.Runner.Folder, full, StringComparison.OrdinalIgnoreCase)) return;
 
-        if (!sessions.TryGetValue(folder, out var s))
+        if (!sessions.TryGetValue(full, out var s))
         {
-            s = new Session { Runner = new AgentRunner(folder) };
-            s.Feed.Margin = new Thickness(8, 0, 8, 12);
-            s.Feed.Children.Add(Welcome());
-            sessions[folder] = s;
+            s = new Session { Runner = new AgentRunner(full), Data = AgentSessions.Load(full) ?? new AgentSessionData { Folder = full } };
+            s.Data.Folder = full;
+            s.Runner.ImportHistory(s.Data.History);
+            foreach (string f in s.Data.Files) s.Files.Add(f);
+            Restore(s);
+            sessions[full] = s;
         }
         current = s;
         scroller.Content = s.Feed;
-        answer = null;
-        string name = Path.GetFileName(folder.TrimEnd('\\', '/'));
-        title.Text = name.Length > 0 ? name : folder;
-        path.Text = folder;
-        status.Text = "";
-
-        SettingsStore.Update(st =>
-        {
-            st.RecentProjects.RemoveAll(p => string.Equals(p, folder, StringComparison.OrdinalIgnoreCase));
-            st.RecentProjects.Insert(0, folder);
-            if (st.RecentProjects.Count > 10) st.RecentProjects.RemoveRange(10, st.RecentProjects.Count - 10);
-        });
+        string name = Path.GetFileName(full);
+        title.Text = name.Length > 0 ? name : full;
+        path.Text = full;
+        UpdateRunState();
+        vm.ShowAgentPanel(s.Steps, s.Files);
+        Dispatcher.BeginInvoke(() => scroller.ScrollToEnd(), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
-    UIElement Welcome()
+    static UIElement Welcome()
     {
         var hint = "Опиши, що потрібно зробити, — агент сам створить файли, запустить програму, подивиться на результат і виправить помилки. " +
-                   "Працює лише в цій папці. Якщо агент зупинився — напиши «продовжуй».";
+                   "Працює лише в цій папці. Якщо агент зупинився — напиши «продовжуй». Розмова зберігається й після закриття програми.";
         return Kit.Empty(Tone.Purple, "SquareTerminal", "Що зробимо?", hint);
     }
 
-    void NewConversation()
+    /// <summary>Показати збережену стрічку проєкту.</summary>
+    void Restore(Session s)
     {
-        if (current == null || work != null) return;
-        current.Runner.Reset();
-        current.Runner.StopPrograms();
-        current.Feed.Children.Clear();
-        current.Feed.Children.Add(Welcome());
-        answer = null;
-        status.Text = "";
+        s.Feed.Children.Clear();
+        s.Steps.Clear();
+        if (s.Data.Feed.Count == 0)
+        {
+            s.Feed.Children.Add(Welcome());
+            return;
+        }
+        foreach (var e in s.Data.Feed)
+            switch (e.Kind)
+            {
+                case "user": s.Feed.Children.Add(UserBubble(e.Text)); break;
+                case "notice": s.Feed.Children.Add(Notice(e.Text, e.Warn)); break;
+                case "step":
+                    var card = StepCard(e.Text, out var pill, out var summary, out var details, out var headButton);
+                    FillStep(pill, summary, details, headButton, e.Ok == true, e.Summary, e.Detail, e.Image, showImage: false);
+                    s.Feed.Children.Add(card);
+                    s.Steps.Add(new AgentStepRow(e.Text) { Tone = e.Ok == true ? "Success" : "Danger", Running = false });
+                    break;
+                default:
+                    if (e.Text.Trim().Length > 0) s.Feed.Children.Add(new MarkdownView { Markdown = e.Text, Margin = new Thickness(0, 6, 0, 6) });
+                    break;
+            }
+        // У правій панелі — кроки лише останніх завдань.
+        while (s.Steps.Count > 40) s.Steps.RemoveAt(0);
+    }
+
+    async Task NewConversationAsync()
+    {
+        if (current is not { } s || s.Work != null) return;
+        if (s.Data.Feed.Count > 0 && !await ConfirmSheet.AskAsync(this, "Почати нову розмову?",
+                "Агент забуде цю розмову, а програми й сервери, які він запустив, буде зупинено. Файли в папці проєкту залишаться.", "Почати"))
+            return;
+        s.Runner.Reset();
+        s.Runner.StopPrograms();
+        AgentSessions.Delete(s.Data.Folder);
+        s.Data.Feed.Clear();
+        s.Data.History.Clear();
+        s.Data.Files.Clear();
+        s.Files.Clear();
+        s.Steps.Clear();
+        s.Answer = null;
+        s.AnswerEntry = null;
+        s.Feed.Children.Clear();
+        s.Feed.Children.Add(Welcome());
+        s.Status = "";
+        UpdateRunState();
+        vm.RefreshAgentPanel();
     }
 
     AgentPermission Permission => permission.SelectedIndex switch
@@ -197,70 +255,88 @@ public sealed class CodePage : UserControl
         _ => AgentPermission.Auto,
     };
 
+    void UpdateRunState()
+    {
+        bool running = current?.Work != null;
+        send.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
+        stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        permission.IsEnabled = models.IsEnabled = !running;
+        busyDot.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+        status.Text = current?.Status ?? "";
+    }
+
+    void SetStatus(Session s, string text)
+    {
+        s.Status = text;
+        if (ReferenceEquals(s, current)) status.Text = text;
+    }
+
     // ── Запуск ──
 
     async Task RunAsync()
     {
-        if (work != null || current == null) return;
+        if (current is not { } s || s.Work != null) return;
         string task = input.Text.Trim();
         if (task.Length == 0) { input.Focus(); return; }
         if (models.SelectedItem is not string model)
         {
-            vm.Error = "Немає моделі для агента — завантаж модель для коду в «Моделях» (наприклад, Qwen 2.5 Coder).";
+            vm.Error = vm.OllamaRunning
+                ? "Немає моделі для агента — завантаж модель для коду в «Моделях» (наприклад, Qwen 2.5 Coder)."
+                : "Ollama не запущена — запусти її кнопкою «Ollama» вгорі, і моделі з'являться.";
             return;
         }
 
-        var session = current;
-        var runner = session.Runner;
-        if (session.Feed.Children.Count == 1 && session.Feed.Children[0] is StackPanel) session.Feed.Children.Clear();   // прибрати привітання
+        var runner = s.Runner;
+        if (s.Data.Feed.Count == 0) s.Feed.Children.Clear();   // прибрати привітання
         input.Text = "";
-        AddUser(task);
-        answer = null;
-        work = new CancellationTokenSource();
-        send.Visibility = Visibility.Collapsed;
-        stop.Visibility = Visibility.Visible;
-        permission.IsEnabled = models.IsEnabled = false;
-        status.Text = "Завантажує модель…";
+        AddUser(s, task);
+        s.Answer = null;
+        s.AnswerEntry = null;
+        s.Work = new CancellationTokenSource();
+        SetStatus(s, "Завантажує модель…");
+        UpdateRunState();
 
         runner.Model = model;
         runner.Permission = Permission;
         try
         {
-            var abilities = await OllamaChat.AbilitiesAsync(model, work.Token);
+            var abilities = await OllamaChat.AbilitiesAsync(model, s.Work.Token);
             runner.ModelSeesImages = abilities.Vision;
             if (!abilities.Tools)
-                AddNotice("Схоже, «" + model + "» не вміє користуватися інструментами. Якщо агент нічого не робитиме — обери модель для коду (Qwen 2.5 Coder, Qwen 3, Llama 3.1).", warn: true);
+                AddNotice(s, "Схоже, «" + model + "» не вміє користуватися інструментами. Якщо агент нічого не робитиме — обери модель для коду (Qwen 2.5 Coder, Qwen 3, Llama 3.1).", warn: true);
         }
         catch (Exception e) when (e is not OperationCanceledException) { runner.ModelSeesImages = false; }
 
         void Ui(Action a) => Dispatcher.BeginInvoke(a);
-        Action<string> onText = t => Ui(() => AppendText(t));
-        Action<bool> onThink = on => Ui(() => status.Text = on ? "Міркує…" : "Пише…");
-        Action<AgentStep> onStart = s => Ui(() => StartStep(s));
-        Action<AgentStep> onDone = s => Ui(() => FinishStep(s));
-        Action<string> onNotice = n => Ui(() => AddNotice(n));
+        Action<string> onText = t => Ui(() => AppendText(s, t));
+        Action<bool> onThink = on => Ui(() => SetStatus(s, on ? "Модель думає над наступним кроком…" : "Пише…"));
+        Action<AgentStep> onStart = st => Ui(() => StartStep(s, st));
+        Action<AgentStep> onDone = st => Ui(() => FinishStep(s, st));
+        Action<string> onNotice = n => Ui(() => AddNotice(s, n));
+        Action<string> onFile = f => Ui(() => AddFile(s, f));
         runner.TextReceived += onText;
         runner.ThinkingChanged += onThink;
         runner.StepStarted += onStart;
         runner.StepFinished += onDone;
         runner.Notice += onNotice;
-        runner.Confirm = (tool, what) => Dispatcher.InvokeAsync(() => AskAsync(tool, what)).Task.Unwrap();
+        runner.FileChanged += onFile;
+        runner.Confirm = (tool, what) => Dispatcher.InvokeAsync(() => AskAsync(s, tool, what)).Task.Unwrap();
 
+        string finalStatus = "Готово";
         try
         {
-            var token = work.Token;
+            var token = s.Work.Token;
             await Task.Run(() => runner.RunAsync(task, null, token), token);
-            status.Text = "Готово";
         }
         catch (OperationCanceledException)
         {
-            AddNotice("Зупинено. Зроблене лишилось у папці — напиши «продовжуй», щоб агент продовжив.");
-            status.Text = "Зупинено";
+            AddNotice(s, "Зупинено. Зроблене лишилось у папці — напиши «продовжуй», щоб агент продовжив.");
+            finalStatus = "Зупинено";
         }
         catch (Exception e)
         {
-            AddNotice(e is FriendlyException ? e.Message : OllamaChat.Friendly(e.Message, model), warn: true);
-            status.Text = "Помилка";
+            AddNotice(s, e is FriendlyException ? e.Message : OllamaChat.Friendly(e.Message, model), warn: true);
+            finalStatus = "Помилка";
         }
         finally
         {
@@ -269,19 +345,31 @@ public sealed class CodePage : UserControl
             runner.StepStarted -= onStart;
             runner.StepFinished -= onDone;
             runner.Notice -= onNotice;
+            runner.FileChanged -= onFile;
             await Dispatcher.InvokeAsync(() => { });   // дочекатися подій, що ще в черзі
-            FlushText();
-            work.Dispose();
-            work = null;
-            send.Visibility = Visibility.Visible;
-            stop.Visibility = Visibility.Collapsed;
-            permission.IsEnabled = models.IsEnabled = true;
-            input.Focus();
+            EndText(s);
+            foreach (var r in s.Running.Values) { r.Row.Running = false; r.Row.Tone = "Danger"; }
+            s.Running.Clear();
+            s.Work.Dispose();
+            s.Work = null;
+            s.Data.History = runner.ExportHistory();
+            AgentSessions.Save(s.Data);
+            SetStatus(s, finalStatus);
+            UpdateRunState();
+            if (ReferenceEquals(s, current)) input.Focus();
         }
     }
 
-    async Task<bool> AskAsync(string tool, string what)
+    async Task<bool> AskAsync(Session s, string tool, string what)
     {
+        // Якщо зараз відкрито інше вікно (аркуш), дочекатися, поки його закриють, — не закривати його мовчки.
+        var sheets = SheetHost.For(this);
+        while (sheets is { IsSheetOpen: true } && s.Work is { IsCancellationRequested: false })
+            await Task.Delay(300);
+        if (s.Work is null or { IsCancellationRequested: true }) return false;
+        if (!ReferenceEquals(s, current)) vm.ProjectFolder = s.Data.Folder;
+        vm.Page = Shell.Page.Code;
+        SetStatus(s, "Чекає твого дозволу…");
         string text = tool switch
         {
             "run_command" => "Агент хоче виконати команду в папці проєкту:\n\n" + what,
@@ -294,52 +382,76 @@ public sealed class CodePage : UserControl
 
     // ── Стрічка ──
 
-    Panel? Feed => current?.Feed;
+    void ScrollDown(Session s)
+    {
+        if (ReferenceEquals(s, current)) scroller.ScrollToEnd();
+    }
 
-    void ScrollDown() => scroller.ScrollToEnd();
-
-    void AddUser(string text)
+    static Border UserBubble(string text)
     {
         var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
-        t.SetResourceReference(TextBlock.ForegroundProperty, "Brush.OnAccent");
         t.SetResourceReference(StyleProperty, "Text.Body");
         t.SetResourceReference(TextBlock.ForegroundProperty, "Brush.OnAccent");
         var b = new Border
         {
             Child = t,
-            CornerRadius = new CornerRadius(14),
-            Padding = new Thickness(14, 9, 14, 9),
+            CornerRadius = new CornerRadius(18),
+            Padding = new Thickness(14, 9, 14, 10),
             HorizontalAlignment = HorizontalAlignment.Right,
             MaxWidth = 620,
             Margin = new Thickness(60, 14, 0, 6),
         };
         b.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
-        Feed?.Children.Add(b);
-        ScrollDown();
+        return b;
     }
 
-    void AppendText(string t)
+    void AddUser(Session s, string text)
     {
-        if (Feed == null) return;
-        if (answer == null)
+        s.Feed.Children.Add(UserBubble(text));
+        s.Data.Feed.Add(new AgentFeedEntry { Kind = "user", Text = text });
+        AgentSessions.Save(s.Data);
+        ScrollDown(s);
+    }
+
+    void AppendText(Session s, string t)
+    {
+        if (s.Answer == null)
         {
-            answer = new MarkdownView { Margin = new Thickness(0, 6, 0, 6), Background = Brushes.Transparent, BorderThickness = new Thickness(0) };
-            answerText.Clear();
-            Feed.Children.Add(answer);
+            s.Answer = new MarkdownView { Margin = new Thickness(0, 6, 0, 6) };
+            s.AnswerText.Clear();
+            s.AnswerEntry = new AgentFeedEntry { Kind = "text" };
+            s.Data.Feed.Add(s.AnswerEntry);
+            s.Feed.Children.Add(s.Answer);
         }
-        answerText.Append(t);
-        status.Text = "Пише…";
-        if (DateTime.Now - lastPaint > TimeSpan.FromMilliseconds(120)) FlushText();
+        s.AnswerText.Append(t);
+        SetStatus(s, "Пише…");
+        // Довгий текст перемальовуємо рідше — інакше стрічка гальмує.
+        int interval = s.AnswerText.Length < 3000 ? 120 : s.AnswerText.Length < 10000 ? 300 : 600;
+        if (DateTime.Now - s.LastPaint > TimeSpan.FromMilliseconds(interval)) FlushText(s);
     }
 
-    void FlushText()
+    void FlushText(Session s)
     {
-        if (answer == null) return;
-        string text = StripThink(answerText.ToString()).Trim();
+        if (s.Answer == null) return;
+        string text = StripThink(s.AnswerText.ToString()).Trim();
+        if (s.AnswerEntry != null) s.AnswerEntry.Text = text;
         if (text.Length == 0) return;
-        answer.Markdown = text;
-        lastPaint = DateTime.Now;
-        ScrollDown();
+        s.Answer.Markdown = text;
+        s.LastPaint = DateTime.Now;
+        ScrollDown(s);
+    }
+
+    /// <summary>Закінчити поточний блок тексту (перед кроком чи приміткою); порожній — прибрати.</summary>
+    void EndText(Session s)
+    {
+        FlushText(s);
+        if (s.Answer != null && StripThink(s.AnswerText.ToString()).Trim().Length == 0)
+        {
+            s.Feed.Children.Remove(s.Answer);
+            if (s.AnswerEntry != null) s.Data.Feed.Remove(s.AnswerEntry);
+        }
+        s.Answer = null;
+        s.AnswerEntry = null;
     }
 
     static string StripThink(string s)
@@ -353,18 +465,13 @@ public sealed class CodePage : UserControl
         return s;
     }
 
-    readonly Dictionary<AgentStep, (Pill pill, TextBlock summary, StackPanel details, Button head)> steps = [];
-
-    void StartStep(AgentStep s)
+    static Card StepCard(string titleText, out Pill pill, out TextBlock summary, out StackPanel details, out Button head)
     {
-        FlushText();
-        if (answer != null && answerText.ToString().Trim().Length == 0) Feed?.Children.Remove(answer);
-        answer = null;
-        status.Text = s.Title;
-
-        var pill = new Pill { Tone = Tone.Neutral, Text = "…", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-        var name = Kit.Text(s.Title, "Text.Body", wrap: false);
-        var summary = Kit.Text("", "Text.Caption", wrap: false);
+        pill = new Pill { Tone = Tone.Neutral, Text = "…", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+        var name = Kit.Text(titleText, "Text.Body", wrap: false);
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        summary = Kit.Text("", "Text.Caption", wrap: false);
+        summary.TextTrimming = TextTrimming.CharacterEllipsis;
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(name);
         texts.Children.Add(summary);
@@ -373,40 +480,38 @@ public sealed class CodePage : UserControl
         row.Children.Add(pill);
         row.Children.Add(texts);
 
-        var details = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
-        var head = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.Hand, IsEnabled = false };
+        var d = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
+        details = d;
+        head = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.Hand, IsEnabled = false };
         head.SetResourceReference(StyleProperty, "Button.Plain");
-        head.Click += (_, _) => details.Visibility = details.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+        head.Click += (_, _) => d.Visibility = d.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
         var body = new StackPanel { Margin = new Thickness(12, 8, 12, 8) };
         body.Children.Add(head);
-        body.Children.Add(details);
+        body.Children.Add(d);
         var card = Kit.Card(body);
         card.Margin = new Thickness(0, 3, 0, 3);
-        Feed?.Children.Add(card);
-        steps[s] = (pill, summary, details, head);
-        ScrollDown();
+        return card;
     }
 
-    void FinishStep(AgentStep s)
+    static void FillStep(Pill pill, TextBlock summary, StackPanel details, Button head, bool ok, string summaryText, string detail,
+                         string? imageFile, bool showImage)
     {
-        if (!steps.Remove(s, out var v)) return;
-        v.pill.Tone = s.Ok == true ? Tone.Success : Tone.Danger;
-        v.pill.Text = s.Ok == true ? "✓" : "✗";
-        v.summary.Text = s.Ok == true && s.Tool != "run_command" ? "" : s.Summary;
-        if (v.summary.Text.Length == 0) v.summary.Visibility = Visibility.Collapsed;
+        pill.Tone = ok ? Tone.Success : Tone.Danger;
+        pill.Text = ok ? "✓" : "✗";
+        summary.Text = summaryText;
+        if (summaryText.Length == 0) summary.Visibility = Visibility.Collapsed;
 
-        if (s.Image is { } img && ImageOf(img) is { } bmp)
+        if (imageFile != null && ImageOf(imageFile) is { } bmp)
         {
-            var image = new Image { Source = bmp, MaxHeight = 420, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) };
-            v.details.Children.Add(image);
-            v.details.Visibility = Visibility.Visible;   // знімки показуємо одразу
+            details.Children.Add(new Image { Source = bmp, MaxHeight = 420, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 8) });
+            if (showImage) details.Visibility = Visibility.Visible;   // свіжі знімки показуємо одразу
         }
-        if (s.Detail.Trim().Length > 0)
+        if (detail.Trim().Length > 0)
         {
             var box = new TextBox
             {
-                Text = s.Detail,
+                Text = detail,
                 IsReadOnly = true,
                 TextWrapping = TextWrapping.Wrap,
                 MaxHeight = 320,
@@ -418,38 +523,80 @@ public sealed class CodePage : UserControl
             };
             box.SetResourceReference(BackgroundProperty, "Brush.CodeBg");
             box.SetResourceReference(ForegroundProperty, "Brush.TextPrimary");
-            v.details.Children.Add(box);
+            details.Children.Add(box);
         }
-        v.head.IsEnabled = v.details.Children.Count > 0;
-        status.Text = "Думає над наступним кроком…";
-        ScrollDown();
+        head.IsEnabled = details.Children.Count > 0;
     }
 
-    static BitmapImage? ImageOf(string b64)
+    void StartStep(Session s, AgentStep st)
+    {
+        EndText(s);
+        SetStatus(s, st.Title);
+        var card = StepCard(st.Title, out var pill, out var summary, out var details, out var head);
+        s.Feed.Children.Add(card);
+        var row = new AgentStepRow(st.Title);
+        s.Steps.Add(row);
+        while (s.Steps.Count > 40) s.Steps.RemoveAt(0);
+        s.Running[st] = (pill, summary, details, head, row);
+        if (ReferenceEquals(s, current)) vm.RefreshAgentPanel();
+        ScrollDown(s);
+    }
+
+    void FinishStep(Session s, AgentStep st)
+    {
+        if (!s.Running.Remove(st, out var v)) return;
+        bool ok = st.Ok == true;
+        string summaryText = ok && st.Tool != "run_command" ? "" : st.Summary;
+        string? image = st.Image != null ? AgentSessions.SaveImage(s.Data.Folder, st.Image) : null;
+        FillStep(v.Pill, v.Summary, v.Details, v.Head, ok, summaryText, st.Detail, image, showImage: true);
+        v.Row.Running = false;
+        v.Row.Tone = ok ? "Success" : "Danger";
+        s.Data.Feed.Add(new AgentFeedEntry { Kind = "step", Text = st.Title, Ok = ok, Summary = summaryText, Detail = st.Detail, Image = image });
+        AgentSessions.Save(s.Data);
+        SetStatus(s, "Готує наступний крок…");
+        ScrollDown(s);
+    }
+
+    void AddFile(Session s, string file)
+    {
+        s.Files.Remove(file);
+        s.Files.Insert(0, file);
+        s.Data.Files.Remove(file);
+        s.Data.Files.Insert(0, file);
+        while (s.Files.Count > 60) s.Files.RemoveAt(s.Files.Count - 1);
+        if (ReferenceEquals(s, current)) vm.RefreshAgentPanel();
+    }
+
+    static BitmapImage? ImageOf(string file)
     {
         try
         {
+            if (!File.Exists(file)) return null;
             var bmp = new BitmapImage();
-            using var ms = new MemoryStream(Convert.FromBase64String(b64));
             bmp.BeginInit();
             bmp.CacheOption = BitmapCacheOption.OnLoad;
-            bmp.StreamSource = ms;
+            bmp.UriSource = new Uri(file);
             bmp.EndInit();
             bmp.Freeze();
             return bmp;
         }
-        catch (Exception e) when (e is FormatException or NotSupportedException or IOException) { return null; }
+        catch (Exception e) when (e is IOException or NotSupportedException or UriFormatException) { return null; }
     }
 
-    void AddNotice(string text, bool warn = false)
+    static TextBlock Notice(string text, bool warn)
     {
-        if (text.Length == 0) return;
-        FlushText();
-        answer = null;
         var t = Kit.Text((warn ? "⚠ " : "↻ ") + text, "Text.Secondary");
         if (warn) t.SetResourceReference(TextBlock.ForegroundProperty, "Brush.Danger");
         t.Margin = new Thickness(2, 6, 0, 6);
-        Feed?.Children.Add(t);
-        ScrollDown();
+        return t;
+    }
+
+    void AddNotice(Session s, string text, bool warn = false)
+    {
+        if (text.Length == 0) return;
+        EndText(s);
+        s.Feed.Children.Add(Notice(text, warn));
+        s.Data.Feed.Add(new AgentFeedEntry { Kind = "notice", Text = text, Warn = warn });
+        ScrollDown(s);
     }
 }

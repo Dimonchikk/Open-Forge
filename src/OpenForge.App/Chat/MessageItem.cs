@@ -91,6 +91,9 @@ public sealed partial class MessageItem : ObservableObject
     [NotifyPropertyChangedFor(nameof(ThinkingLabel))]
     double thinkSeconds;
 
+    /// <summary>Відповідь зараз читається вголос («Слухати»).</summary>
+    [ObservableProperty] bool isSpeaking;
+
     public bool HasThinking => !string.IsNullOrWhiteSpace(Thinking);
     public bool ShowActions => !Streaming;
 

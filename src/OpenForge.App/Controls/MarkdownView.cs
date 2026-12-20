@@ -230,12 +230,49 @@ public sealed partial class MarkdownView : RichTextBox
         copy.SetResourceReference(ForegroundProperty, "Brush.TextSecondary");
         copy.Click += (_, _) =>
         {
-            Clipboard.SetText(code);
-            copy.Content = "Скопійовано";
+            try
+            {
+                Clipboard.SetText(code);
+                copy.Content = "Скопійовано";
+            }
+            catch (System.Runtime.InteropServices.COMException) { copy.Content = "Буфер зайнятий — ще раз"; }
         };
         DockPanel.SetDock(copy, Dock.Right);
         var header = new DockPanel { Margin = new Thickness(12, 4, 6, 0) };
         header.Children.Add(copy);
+
+        // Сторінку HTML (чи картинку SVG) можна одразу відкрити в браузері.
+        string l = lang.Trim().ToLowerInvariant();
+        bool page = l is "html" or "htm" or "svg" || (l.Length == 0 && code.TrimStart().StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase));
+        if (page)
+        {
+            var view = new Button
+            {
+                Content = "Переглянути",
+                FontSize = 12,
+                MinHeight = 24,
+                Cursor = Cursors.Hand,
+                Style = (Style)FindResource("Button.Ghost"),
+                ToolTip = "Відкрити як сторінку в браузері",
+            };
+            Ui.SetIcon(view, "Eye");
+            Ui.SetIconSize(view, 13);
+            view.SetResourceReference(ForegroundProperty, "Brush.TextSecondary");
+            view.Click += (_, _) =>
+            {
+                try
+                {
+                    string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "OpenForge-preview");
+                    System.IO.Directory.CreateDirectory(dir);
+                    string file = System.IO.Path.Combine(dir, $"сторінка-{DateTime.Now:HHmmss}.{(l == "svg" ? "svg" : "html")}");
+                    System.IO.File.WriteAllText(file, code, new UTF8Encoding(true));
+                    Launcher.Open(file);
+                }
+                catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { view.Content = "Не вдалося"; }
+            };
+            DockPanel.SetDock(view, Dock.Right);
+            header.Children.Add(view);
+        }
         header.Children.Add(new TextBlock
         {
             Text = lang.Length > 0 ? lang : "код",

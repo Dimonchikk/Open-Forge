@@ -306,6 +306,13 @@ public partial class MainWindow : AppWindow
         Focus();
     }
 
+    /// <summary>Видалення запустили з Windows, поки програма відкрита, — показати вікно видалення тут.</summary>
+    public void ShowUninstall()
+    {
+        BringToFront();
+        _ = UninstallSheet.ShowAsync(Sheets);
+    }
+
     // ── Розмір і положення ──
 
     void RestorePlacement()

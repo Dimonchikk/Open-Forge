@@ -45,7 +45,7 @@ public sealed class FindModelsSheet : UserControl
         again.IsEnabled = false;
         close = Kit.Button("Готово", style: "Button.Primary", click: () =>
         {
-            if (busy) return;
+            if (busy) return;   // переносимо чи додаємо модель — дочекатися (пошук же можна перервати)
             life.Cancel();
             SheetHost.For(this)?.Close(Changed);
         });
@@ -58,10 +58,12 @@ public sealed class FindModelsSheet : UserControl
         Loaded += (_, _) => _ = ScanAsync();
     }
 
+    bool scanning;
+
     async Task ScanAsync()
     {
-        if (busy) return;
-        busy = true;
+        if (busy || scanning) return;
+        scanning = true;
         again.IsEnabled = false;
         results.Children.Clear();
         bar.IsIndeterminate = true;
@@ -76,7 +78,7 @@ public sealed class FindModelsSheet : UserControl
         catch (OperationCanceledException) { return; }
         finally
         {
-            busy = false;
+            scanning = false;
             again.IsEnabled = true;
             bar.Visibility = Visibility.Collapsed;
         }

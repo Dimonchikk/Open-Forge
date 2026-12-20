@@ -155,6 +155,9 @@ public static class ChatStore
         return new ChatSummary(c.Id, c.Title, c.Updated, c.Pinned, sb.ToString());
     }
 
+    /// <summary>Чи є такий чат на диску (його могли видалити, поки модель відповідала).</summary>
+    public static bool Exists(string id) => File.Exists(FileOf(id));
+
     public static Conversation? Open(string id) => File.Exists(FileOf(id)) ? Read(FileOf(id)) : null;
 
     /// <summary>Зберегти (атомарно). Порожній чат не зберігається.</summary>

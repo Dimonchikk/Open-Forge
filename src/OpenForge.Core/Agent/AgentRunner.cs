@@ -51,9 +51,38 @@ public sealed partial class AgentRunner
     Process? proc;
     string? pendingShot;
 
+    static readonly List<AgentRunner> Live = [];
+
     public AgentRunner(string folder)
     {
         root = Path.GetFullPath(folder).TrimEnd('\\', '/');
+        lock (Live) Live.Add(this);
+    }
+
+    /// <summary>Зупинити все, що запустили агенти (при закритті програми).</summary>
+    public static void StopAll()
+    {
+        List<AgentRunner> all;
+        lock (Live) all = [.. Live];
+        foreach (var a in all)
+        {
+            a.cancel = true;
+            if (a.proc is { } p) KillTree(p);
+            a.StopPrograms();
+        }
+    }
+
+    /// <summary>Розмова для збереження на диск: лише тексти завдань і підсумків.</summary>
+    public List<AgentHistoryTurn> ExportHistory() =>
+        history.Select(t => new AgentHistoryTurn { Role = t.Role, Content = t.Content }).ToList();
+
+    /// <summary>Повернути збережену розмову (після перезапуску програми).</summary>
+    public void ImportHistory(IEnumerable<AgentHistoryTurn> turns)
+    {
+        history.Clear();
+        foreach (var t in turns)
+            if (t.Role is "user" or "assistant") history.Add(new ChatTurn(t.Role, t.Content));
+        TrimHistory();
     }
 
     public string Folder => root;
@@ -78,9 +107,13 @@ public sealed partial class AgentRunner
     /// <summary>Зупинити програми й сервери, які запустив агент.</summary>
     public void StopPrograms()
     {
-        foreach (var p in started) KillTree(p);
-        started.Clear();
+        List<Process> list;
+        lock (started) { list = [.. started]; started.Clear(); }
+        foreach (var p in list) KillTree(p);
     }
+
+    /// <summary>Файли, які агент створив чи змінив (повні шляхи) — для правої панелі.</summary>
+    public event Action<string>? FileChanged;
 
     static void KillTree(Process p)
     {
@@ -218,6 +251,7 @@ public sealed partial class AgentRunner
                         Directory.CreateDirectory(Path.GetDirectoryName(p)!);
                         string content = c.Arg("content");
                         File.WriteAllText(p, content, new UTF8Encoding(false));
+                        FileChanged?.Invoke(p);
                         result = "створено (" + Encoding.UTF8.GetByteCount(content) + " байт)" + CheckStubs(c.Arg("path"), content) +
                                  (dup == null ? "" : "\nУВАГА: у проєкті вже є схожий файл «" + dup + "». Не плоди копії (final_, new_, _v2, _fixed): " +
                                   "зміни існуючий файл і видали зайву копію через delete_file, щоб у проєкті лишилась одна версія.");
@@ -262,7 +296,7 @@ public sealed partial class AgentRunner
                         var before = new HashSet<IntPtr>();
                         foreach (var tw in TopWindows()) before.Add(tw.H);
                         var sp = Process.Start(psi)!;
-                        started.Add(sp);
+                        lock (started) started.Add(sp);
                         Thread.Sleep(1500);   // дати програмі відкрити вікно / серверу піднятися
                         bool failed = sp.HasExited && sp.ExitCode != 0;
                         string win = failed ? "" : AutoShotAfterStart(before);
@@ -342,7 +376,7 @@ public sealed partial class AgentRunner
         proc = null;
         if (server)
         {
-            started.Add(p);
+            lock (started) started.Add(p);
             result = Text() + "\n[команда працює у фоні як сервер — не чекаю її завершення. Наступного разу для серверів використовуй start_program]";
             return true;
         }

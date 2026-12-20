@@ -48,6 +48,9 @@ public sealed class AppSettings
     /// <summary>Міркування: auto, on, off, low, medium, high.</summary>
     public string ThinkMode { get; set; } = "auto";
 
+    /// <summary>Коли востаннє перевіряли оновлення програми.</summary>
+    public DateTime LastUpdateCheck { get; set; }
+
     /// <summary>Модель може пропонувати навички й факти про користувача.</summary>
     public bool SkillProposals { get; set; } = true;
 

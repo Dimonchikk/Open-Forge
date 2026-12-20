@@ -47,6 +47,8 @@
                                 Command="{Binding DataContext.EditCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                         <Button Style="{StaticResource Action}" c:Ui.Icon="Copy" ToolTip="Копіювати"
                                 Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        <Button Style="{StaticResource Action}" c:Ui.Icon="Trash2" ToolTip="Видалити (разом з відповіддю на нього)"
+                                Command="{Binding DataContext.DeleteMessageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                     </StackPanel>
                 </StackPanel>
 
@@ -176,11 +178,27 @@
                     <StackPanel Orientation="Horizontal" Margin="-6,4,0,0" Visibility="{Binding ShowActions, Converter={StaticResource Visible}}">
                         <Button Style="{StaticResource Action}" c:Ui.Icon="Copy" ToolTip="Копіювати відповідь"
                                 Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        <Button ToolTip="Слухати (ще раз — зупинити)"
+                                Command="{Binding DataContext.SpeakCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource Action}">
+                                    <Setter Property="c:Ui.Icon" Value="Volume2" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSpeaking}" Value="True">
+                                            <Setter Property="c:Ui.Icon" Value="Square" />
+                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                         <Button Style="{StaticResource Action}" c:Ui.Icon="RefreshCw" ToolTip="Відповісти ще раз"
                                 Visibility="{Binding IsLast, Converter={StaticResource Visible}}"
                                 Command="{Binding DataContext.RegenerateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                         <Button Style="{StaticResource Action}" c:Ui.Icon="GitCompare" ToolTip="Гілка: новий чат з усім до цього місця"
                                 Command="{Binding DataContext.BranchCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                        <Button Style="{StaticResource Action}" c:Ui.Icon="Trash2" ToolTip="Видалити відповідь"
+                                Command="{Binding DataContext.DeleteMessageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                         <TextBlock Text="{Binding Stats}" Style="{StaticResource Text.Numeric}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
                                    Foreground="{DynamicResource Brush.TextTertiary}" />
                     </StackPanel>
@@ -278,9 +296,33 @@
                         <Button Style="{StaticResource Button.Send}" c:Ui.Icon="Square" c:Ui.IconSize="13" ToolTip="Зупинити"
                                 Command="{Binding StopCommand}" Visibility="{Binding Busy, Converter={StaticResource Visible}}" />
                     </Grid>
-                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" MinWidth="150" MaxWidth="240"
+                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" MinWidth="150" MaxWidth="260"
                               Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Модель для цього чату"
-                              Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}" />
+                              Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <c:StatusDot Tone="{Binding Converter={x:Static c:ModelInfoConverter.Instance}, ConverterParameter=tone}"
+                                                 VerticalAlignment="Center" Margin="0,0,8,0"
+                                                 ToolTip="Зелена — швидко на твоєму ПК, жовта — нормально, червона — повільно" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding}" FontSize="13" />
+                                        <TextBlock Text="{Binding Converter={x:Static c:ModelInfoConverter.Instance}, ConverterParameter=detail}"
+                                                   Style="{StaticResource Text.Caption}" Margin="0,1,0,0">
+                                            <TextBlock.Visibility>
+                                                <Binding Path="IsDropDownOpen" RelativeSource="{RelativeSource AncestorType=ComboBox}"
+                                                         Converter="{StaticResource Visible}" />
+                                            </TextBlock.Visibility>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
+                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding ThinkOptions}" SelectedItem="{Binding ThinkChoice}" MinWidth="120"
+                              Margin="0,0,8,0" VerticalAlignment="Center" DisplayMemberPath="Label"
+                              ToolTip="«Думати»: модель спершу міркує, потім відповідає — довше, але розумніше"
+                              Visibility="{Binding ModelThinks, Converter={StaticResource Visible}}" />
                     <StackPanel Orientation="Horizontal">
                         <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Paperclip" ToolTip="Вкласти файл або фото (можна й перетягнути)"
                                 Command="{Binding AttachCommand}" />
