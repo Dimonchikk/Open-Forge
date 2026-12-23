@@ -23,6 +23,27 @@ public partial class MainWindow
         File.WriteAllText(Path.Combine(demo, "README.md"), "# Demo\nПроєкт для знімка.");
         File.WriteAllText(Path.Combine(demo, "main.py"), "print('hello')\n");
 
+        // Демо-розмова агента для знімка «code-agent».
+        string demo2 = Path.Combine(Path.GetTempPath(), "Calculator");
+        Directory.CreateDirectory(demo2);
+        File.WriteAllText(Path.Combine(demo2, "calc.py"), "import tkinter as tk\n");
+        Core.Agent.AgentSessions.Save(new Core.Agent.AgentSessionData
+        {
+            Folder = Path.GetFullPath(demo2), Updated = DateTime.Now,
+            Files = { Path.Combine(demo2, "calc.py"), Path.Combine(demo2, "README.md") },
+            Feed =
+            {
+                new() { Kind = "user", Text = "Зроби калькулятор на Python з вікном" },
+                new() { Kind = "text", Text = "Зроблю простий калькулятор на **tkinter** — він є в Python одразу, нічого ставити не треба." },
+                new() { Kind = "step", Text = "Створює calc.py", Ok = true, Summary = "48 рядків", Detail = "import tkinter as tk\n\nroot = tk.Tk()\nroot.title(\"Калькулятор\")" },
+                new() { Kind = "step", Text = "Запускає python calc.py", Ok = false, Summary = "NameError: name 'entry' is not defined", Detail = "Traceback (most recent call last):\n  File \"calc.py\", line 12\nNameError: name 'entry' is not defined" },
+                new() { Kind = "step", Text = "Змінює calc.py", Ok = true, Summary = "виправлено рядок 12" },
+                new() { Kind = "step", Text = "Запускає python calc.py", Ok = true, Summary = "вікно відкрилось" },
+                new() { Kind = "notice", Text = "Агент зупинив програму calc.py після перевірки." },
+                new() { Kind = "text", Text = "Готово ✅\n\n- `calc.py` — калькулятор з кнопками 0–9, + − × ÷ і «=»\n- Запуск: `python calc.py`\n\nПомилку з `entry` я знайшов при першому запуску й виправив." },
+            },
+        });
+
         int n = 0;
         foreach (var mode in new[] { ThemeMode.Light, ThemeMode.Dark })
         {
@@ -60,6 +81,11 @@ public partial class MainWindow
             vm.Mode = AppMode.Code;
             await Shot("code-empty", () => vm.Page = Page.Code);
             await Shot("code-project", () => vm.ProjectFolder = demo, 1500);
+            await Shot("code-agent", () =>
+            {
+                if (!vm.Chat.Models.Contains("qwen2.5-coder:7b")) { vm.Chat.Models.Add("qwen2.5-coder:7b"); vm.Chat.Models.Add("qwen3:8b"); }
+                vm.ProjectFolder = demo2;
+            }, 1800);
             vm.Mode = AppMode.Chat;
             vm.Page = Page.Chat;
             await Shot("storage-sheet", () => _ = Sheets.Show(new Views.StorageSheet(firstRun: true, vm), 560));
