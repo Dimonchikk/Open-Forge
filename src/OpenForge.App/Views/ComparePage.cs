@@ -78,6 +78,7 @@ public sealed class ComparePage : UserControl
 
         Loaded += async (_, _) =>
         {
+            if (columns.Count == 0 && vm.Chat.Models.Count == 0) Layout();   // поки моделі підтягуються — не порожнє місце
             await vm.Chat.RefreshModelsAsync();
             if (columns.Count == 0)
             {

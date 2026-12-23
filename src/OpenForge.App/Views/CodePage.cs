@@ -76,30 +76,14 @@ public sealed class CodePage : UserControl
         DockPanel.SetDock(head, Dock.Top);
         root.Children.Add(head);
 
-        // ── Модель і дозволи ──
-        var bar = new WrapPanel { Margin = new Thickness(8, 4, 8, 12) };
-        var modelLabel = Kit.Text("Модель", "Text.Secondary", wrap: false);
-        modelLabel.VerticalAlignment = VerticalAlignment.Center;
-        modelLabel.Margin = new Thickness(0, 0, 8, 0);
-        bar.Children.Add(modelLabel);
-        models.Margin = new Thickness(0, 0, 20, 6);
-        models.SelectionChanged += (_, _) =>
+        // ── Поле завдання: як у чаті — картка з полем, нижче модель, дозволи й кругла кнопка ──
+        input = new TextBox
         {
-            if (models.SelectedItem is string m) SettingsStore.Update(s => s.AgentModel = m);
+            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 24, MaxHeight = 200, FontSize = 14,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
-        bar.Children.Add(models);
-        foreach (string p in new[] { "Питати завжди", "Авто", "Повний доступ" })
-            permission.Items.Add(new SegmentedItem { Content = p });
-        permission.SelectedIndex = 1;
-        permission.Margin = new Thickness(0, 0, 0, 6);
-        permission.ToolTip = "Питати завжди — кожну дію підтверджуєш ти.\nАвто — файли агент змінює сам, а команди, запуск програм і видалення — з твого дозволу.\nПовний доступ — без підтверджень (лише для папок, які не шкода).";
-        bar.Children.Add(permission);
-        DockPanel.SetDock(bar, Dock.Top);
-        root.Children.Add(bar);
-
-        // ── Поле завдання ──
-        input = Kit.Area("", 76);
-        Field.SetPlaceholder(input, "Що зробити? Наприклад: «Зроби калькулятор на Python з вікном» · Enter — надіслати, Shift+Enter — новий рядок");
+        input.SetResourceReference(StyleProperty, "TextBox.Bare");
+        Field.SetPlaceholder(input, "Що зробити? Наприклад: «Зроби калькулятор на Python з вікном»");
         input.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None)
@@ -108,22 +92,57 @@ public sealed class CodePage : UserControl
                 _ = RunAsync();
             }
         };
-        send = Kit.Button("Надіслати", "Send", "Button.Primary", () => _ = RunAsync());
-        stop = Kit.Button("Зупинити", "Square", "Button.Destructive", () => current?.Work?.Cancel());
+        send = new Button { ToolTip = "Надіслати (Enter) · Shift+Enter — новий рядок" };
+        send.SetResourceReference(StyleProperty, "Button.Send");
+        send.Click += (_, _) => _ = RunAsync();
+        stop = new Button { ToolTip = "Зупинити агента" };
+        stop.SetResourceReference(StyleProperty, "Button.Send");
+        Ui.SetIcon(stop, "Square");
+        Ui.SetIconSize(stop, 13);
+        stop.Click += (_, _) => current?.Work?.Cancel();
         stop.Visibility = Visibility.Collapsed;
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 0, 0) };
-        buttons.Children.Add(stop);
-        buttons.Children.Add(send);
-        var bottom = new DockPanel { Margin = new Thickness(8, 8, 8, 0) };
-        var statusLine = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(2, 0, 0, 6), MinHeight = 18 };
+        var sendBox = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        sendBox.Children.Add(send);
+        sendBox.Children.Add(stop);
+
+        models.MinWidth = 170;
+        models.MaxWidth = 260;
+        models.VerticalAlignment = VerticalAlignment.Center;
+        models.ToolTip = "Модель агента — краще та, що вміє інструменти (Qwen 3, Qwen 2.5 Coder…)";
+        models.SelectionChanged += (_, _) =>
+        {
+            if (models.SelectedItem is string m) SettingsStore.Update(s => s.AgentModel = m);
+        };
+        foreach (string p in new[] { "Питати завжди", "Авто", "Повний доступ" })
+            permission.Items.Add(new SegmentedItem { Content = p });
+        permission.SelectedIndex = 1;
+        permission.VerticalAlignment = VerticalAlignment.Center;
+        permission.Margin = new Thickness(0, 0, 8, 0);
+        permission.ToolTip = "Питати завжди — кожну дію підтверджуєш ти.\nАвто — файли агент змінює сам, а команди, запуск програм і видалення — з твого дозволу.\nПовний доступ — без підтверджень (лише для папок, які не шкода).";
+
+        var tools = new DockPanel { Margin = new Thickness(-2, 8, 0, 0) };
+        DockPanel.SetDock(sendBox, Dock.Right);
+        tools.Children.Add(sendBox);
+        models.Margin = new Thickness(0, 0, 8, 0);
+        DockPanel.SetDock(models, Dock.Right);
+        tools.Children.Add(models);
+        var left = new StackPanel { Orientation = Orientation.Horizontal };
+        left.Children.Add(permission);
+        tools.Children.Add(left);
+
+        var composerBody = new StackPanel();
+        composerBody.Children.Add(input);
+        composerBody.Children.Add(tools);
+        var composer = new Card { Content = composerBody, Padding = new Thickness(14, 10, 10, 10), CornerRadius = new CornerRadius(18), MaxWidth = 860 };
+        composer.MouseLeftButtonUp += (_, _) => input.Focus();
+
+        var bottom = new StackPanel { Margin = new Thickness(8, 8, 8, 0) };
+        var statusLine = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 0, 0, 6), MinHeight = 18, MaxWidth = 860, HorizontalAlignment = HorizontalAlignment.Stretch };
         statusLine.Children.Add(busyDot);
         statusLine.Children.Add(status);
         busyDot.Visibility = Visibility.Collapsed;
-        DockPanel.SetDock(statusLine, Dock.Top);
         bottom.Children.Add(statusLine);
-        DockPanel.SetDock(buttons, Dock.Right);
-        bottom.Children.Add(buttons);
-        bottom.Children.Add(input);
+        bottom.Children.Add(composer);
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
 
@@ -193,7 +212,7 @@ public sealed class CodePage : UserControl
     {
         var hint = "Опиши, що потрібно зробити, — агент сам створить файли, запустить програму, подивиться на результат і виправить помилки. " +
                    "Працює лише в цій папці. Якщо агент зупинився — напиши «продовжуй». Розмова зберігається й після закриття програми.";
-        return Kit.Empty(Tone.Purple, "SquareTerminal", "Що зробимо?", hint);
+        return Kit.Empty(Tone.Teal, "SquareTerminal", "Що зробимо?", hint);
     }
 
     /// <summary>Показати збережену стрічку проєкту.</summary>

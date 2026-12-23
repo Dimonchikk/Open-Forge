@@ -112,11 +112,11 @@ public partial class SettingsPage : UserControl
         magToggle.Checked += (_, _) => { SettingsStore.Update(x => x.UseMagnitude = true); _ = Vm?.Chat.RefreshModelsAsync(); };
         magToggle.Unchecked += (_, _) => { SettingsStore.Update(x => x.UseMagnitude = false); _ = Vm?.Chat.RefreshModelsAsync(); };
         var magAction = Kit.Button("Встановити", "Download", click: () => { });
-        var magMove = Kit.Button("Моделі — у папку Open Forge", "HardDrive", click: () => { });
+        var magMove = Kit.Button("Моделі — до Open Forge", "HardDrive", click: () => { });
         magMove.Margin = new Thickness(8, 0, 0, 0);
         var magModels = Kit.Text("", "Text.Caption", wrap: false);
         magModels.Margin = new Thickness(0, 8, 0, 0);
-        var magButtons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var magButtons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
         magButtons.Children.Add(magAction);
         magButtons.Children.Add(magMove);
 
@@ -258,7 +258,7 @@ public partial class SettingsPage : UserControl
         status.Text = running
             ? $"Працює · моделей: {models?.Count ?? 0}" + (models is { Count: 0 } ? " — завантаж модель у програмі Magnitude" : "")
             : installed ? "Встановлено, але не запущено"
-            : "Не встановлено. Безкоштовно, з відкритим кодом (magnitude.dev). Після «Встановити» моделі завантажуватимуться в " + Magnitude.OurModelsDir + ".";
+            : "Не встановлено · безкоштовно, відкритий код. Його моделі зберігатимуться поруч з моделями Ollama, у папці Open Forge.";
         action.Content = running ? "Оновити" : installed ? "Запустити" : "Встановити";
         action.Click += async (_, _) =>
         {

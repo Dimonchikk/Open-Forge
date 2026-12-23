@@ -275,7 +275,7 @@ public static class DataLocation
             new DataPart("Чати", Path.Combine(root, "chats"), "MessageSquare", SizeOf(Path.Combine(root, "chats"))),
             new DataPart("Навички", Path.Combine(root, "skills"), "WandSparkles", SizeOf(Path.Combine(root, "skills"))),
             new DataPart("Знання", Path.Combine(root, "knowledge"), "BookOpen", SizeOf(Path.Combine(root, "knowledge"))),
-            new DataPart("Промти", Path.Combine(root, "prompts"), "Library", SizeOf(Path.Combine(root, "prompts"))),
+            new DataPart("Шаблони", Path.Combine(root, "prompts"), "Library", SizeOf(Path.Combine(root, "prompts"))),
         ];
     }
 
