@@ -150,7 +150,7 @@ public sealed class ComparePage : UserControl
             grid.ColumnDefinitions.Clear();
             var empty = Kit.Empty(Tone.Purple, "Columns3", "Спершу потрібні моделі",
                 "Встанови дві-три моделі в «Моделях» — і тут побачиш їхні відповіді на одне питання поруч, зі швидкістю кожної.",
-                Kit.Button("Відкрити «Моделі»", "Package", "Button.Primary", () => vm.Page = Page.Models));
+                Kit.Button("Відкрити «Моделі»", "Package", "Button.Primary", () => vm.Page = Shell.Page.Models));
             empty.VerticalAlignment = VerticalAlignment.Center;
             grid.Children.Add(empty);
         }

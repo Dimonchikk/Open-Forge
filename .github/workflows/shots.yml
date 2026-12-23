@@ -30,12 +30,13 @@ jobs:
       - name: Знімки
         shell: powershell
         run: |
+          if (-not (Test-Path "$env:GITHUB_WORKSPACE\publish\OpenForge.exe")) { Write-Host 'Збирання не вдалося'; exit 1 }
           $dir = "$env:GITHUB_WORKSPACE\shots"
           $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/shots', "`"$dir`"" -PassThru
           if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'timeout' }
           Get-ChildItem $dir | Select-Object Name, Length
       - name: Викласти знімки в гілку shots-out
-        if: always()
+        if: success()
         shell: bash
         run: |
           cd shots
