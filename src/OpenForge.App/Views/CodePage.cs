@@ -515,7 +515,7 @@ public sealed class CodePage : UserControl
 
         var d = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 8, 0, 0) };
         details = d;
-        head = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.Hand, IsEnabled = false };
+        head = new Button { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Cursor = Cursors.Arrow, IsHitTestVisible = false };
         head.SetResourceReference(StyleProperty, "Button.Plain");
         head.Click += (_, _) => d.Visibility = d.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
 
@@ -558,7 +558,9 @@ public sealed class CodePage : UserControl
             box.SetResourceReference(ForegroundProperty, "Brush.TextPrimary");
             details.Children.Add(box);
         }
-        head.IsEnabled = details.Children.Count > 0;
+        // Без подробиць крок не розгортається, але й не сіріє, як вимкнений.
+        head.IsHitTestVisible = details.Children.Count > 0;
+        head.Cursor = head.IsHitTestVisible ? Cursors.Hand : Cursors.Arrow;
     }
 
     void StartStep(Session s, AgentStep st)
