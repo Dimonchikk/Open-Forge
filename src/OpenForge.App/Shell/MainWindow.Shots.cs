@@ -39,6 +39,18 @@ public partial class MainWindow
 
             vm.Mode = AppMode.Chat;
             await Shot("chat", () => vm.Page = Page.Chat, 1500);
+            await Shot("chat-demo", () =>
+            {
+                vm.Chat.Messages.Clear();
+                vm.Chat.Messages.Add(new Chat.MessageItem(new Core.Chat.StoredMessage { Role = "user", Content = "Як у Python прочитати CSV і порахувати середнє по колонці?" }));
+                vm.Chat.Messages.Add(new Chat.MessageItem(new Core.Chat.StoredMessage
+                {
+                    Role = "assistant", Model = "qwen3:4b", Stats = "42 ток/с · 3.1 с",
+                    Thinking = "Користувач хоче простий приклад. Покажу pandas і варіант без бібліотек.",
+                    Content = "## Найпростіше — через pandas\n\n1. Встанови бібліотеку: `pip install pandas`\n2. Прочитай файл і візьми колонку:\n\n```python\nimport pandas as pd\n\ndf = pd.read_csv(\"data.csv\")\nprint(df[\"ціна\"].mean())\n```\n\n| Спосіб | Швидкість | Залежності |\n|---|---|---|\n| pandas | висока | pandas |\n| csv | середня | немає |\n\n> Порада: для великих файлів додай `usecols=[\"ціна\"]` — так читається лише потрібна колонка.",
+                }));
+            }, 1500);
+            vm.Chat.Messages.Clear();
             await Shot("models", () => vm.Page = Page.Models, 2000);
             await Shot("knowledge", () => vm.Page = Page.Knowledge);
             await Shot("compare", () => vm.Page = Page.Compare);

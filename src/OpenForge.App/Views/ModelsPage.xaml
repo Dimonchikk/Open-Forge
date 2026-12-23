@@ -106,16 +106,16 @@
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="32,24,18,90">
                 <!-- Заголовок -->
-                <DockPanel Margin="0,0,14,0">
-                    <Button DockPanel.Dock="Right" Content="Додати за назвою…" c:Ui.Icon="Plus" VerticalAlignment="Center" Click="OnAdd"
-                            ToolTip="Будь-яка модель з ollama.com або посилання Hugging Face (hf.co/…)" />
-                    <Button DockPanel.Dock="Right" Content="Знайти на дисках" c:Ui.Icon="Search" VerticalAlignment="Center" Click="OnFind" Margin="0,0,8,0"
-                            ToolTip="Шукає моделі Ollama й файли .gguf на дисках C:, D: … — і ті, що ставились без Open Forge" />
-                    <StackPanel>
-                        <TextBlock Text="Моделі" Style="{StaticResource Text.LargeTitle}" />
-                        <TextBlock Text="{Binding SpecsText}" Style="{StaticResource Text.Secondary}" Margin="0,2,0,0" />
-                    </StackPanel>
-                </DockPanel>
+                <StackPanel Margin="0,0,14,0">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Додати за назвою…" c:Ui.Icon="Plus" VerticalAlignment="Center" Click="OnAdd"
+                                ToolTip="Будь-яка модель з ollama.com або посилання Hugging Face (hf.co/…)" />
+                        <Button DockPanel.Dock="Right" Content="Знайти на дисках" c:Ui.Icon="Search" VerticalAlignment="Center" Click="OnFind" Margin="0,0,8,0"
+                                ToolTip="Шукає моделі Ollama й файли .gguf на дисках C:, D: … — і ті, що ставились без Open Forge" />
+                        <TextBlock Text="Моделі" Style="{StaticResource Text.LargeTitle}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding SpecsText}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                </StackPanel>
 
                 <c:SegmentedControl HorizontalAlignment="Left" Margin="0,18,0,0" SelectedIndex="{Binding TabIndex, Mode=TwoWay}">
                     <c:SegmentedItem Content="З цензурою" />
@@ -140,19 +140,19 @@
                 <!-- Порадник -->
                 <c:Card Margin="0,16,14,0" Padding="16,14" Visibility="{Binding IsInstalledTab, Converter={StaticResource InvertVisible}}">
                     <StackPanel>
-                        <DockPanel>
-                            <c:SegmentedControl DockPanel.Dock="Right" SelectedIndex="{Binding AdvisorIndex, Mode=TwoWay}" VerticalAlignment="Center">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                <c:Icon Kind="WandSparkles" Foreground="{DynamicResource Brush.Purple}" Margin="0,0,8,0" />
+                                <TextBlock Text="Порадник: що поставити для…" Style="{StaticResource Text.Headline}" FontSize="14" />
+                            </StackPanel>
+                            <c:SegmentedControl SelectedIndex="{Binding AdvisorIndex, Mode=TwoWay}" HorizontalAlignment="Left">
                                 <c:SegmentedItem Content="Спілкування" />
                                 <c:SegmentedItem Content="Код" />
                                 <c:SegmentedItem Content="Міркування" />
                                 <c:SegmentedItem Content="Переклад" />
                                 <c:SegmentedItem Content="Картинки" />
                             </c:SegmentedControl>
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <c:Icon Kind="WandSparkles" Foreground="{DynamicResource Brush.Purple}" Margin="0,0,8,0" />
-                                <TextBlock Text="Порадник: що поставити для…" Style="{StaticResource Text.Headline}" FontSize="14" />
-                            </StackPanel>
-                        </DockPanel>
+                        </StackPanel>
                         <DockPanel Margin="0,14,0,0" DataContext="{Binding Advice}"
                                    Visibility="{Binding DataContext.Advice, ElementName=Root, Converter={StaticResource NullVisible}}">
                             <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0">

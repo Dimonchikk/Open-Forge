@@ -25,6 +25,8 @@ public sealed class PromptsPage : UserControl
             body = new StackPanel();
             var head = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
             var add = Kit.Button("Новий шаблон", "Plus", "Button.Primary", () => _ = EditAsync(null));
+            add.VerticalAlignment = VerticalAlignment.Top;
+            add.Margin = new Thickness(16, 0, 0, 0);
             DockPanel.SetDock(add, Dock.Right);
             head.Children.Add(add);
             head.Children.Add(Kit.Text("Збережені запити. У полі вводу чату набери «/», щоб вставити шаблон; змінні в {фігурних дужках} програма спитає перед вставкою.", "Text.Secondary"));
@@ -71,12 +73,16 @@ public sealed class PromptsPage : UserControl
         }
 
         list.Children.Add(Kit.Section($"Шаблони · {shown.Count}", Tone.Warning, "Library"));
+        // Один список з роздільниками: назва, рядок попереднього перегляду, змінні — і дії праворуч.
+        var rows = new StackPanel();
         foreach (var p in shown)
         {
-            var card = new StackPanel { Margin = new Thickness(16, 12, 12, 12) };
-            var head = new DockPanel();
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
-            actions.Children.Add(Kit.Button("Використати", "Send", "Button.Primary", () => _ = UseAsync(p)));
+            if (rows.Children.Count > 0) rows.Children.Add(Kit.Divider());
+            var row = new DockPanel { Margin = new Thickness(16, 10, 10, 10) };
+            var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var use = Kit.Button("Вставити", "Send", "Button.Secondary", () => _ = UseAsync(p));
+            use.ToolTip = "Вставити в поле вводу чату";
+            actions.Children.Add(use);
             var edit = Kit.IconButton("Pencil", "Змінити", () => _ = EditAsync(p));
             edit.Margin = new Thickness(6, 0, 0, 0);
             actions.Children.Add(edit);
@@ -84,24 +90,28 @@ public sealed class PromptsPage : UserControl
             del.Margin = new Thickness(2, 0, 0, 0);
             actions.Children.Add(del);
             DockPanel.SetDock(actions, Dock.Right);
-            head.Children.Add(actions);
-            head.Children.Add(Kit.Text(p.Title, "Text.Headline", wrap: false));
-            card.Children.Add(head);
+            row.Children.Add(actions);
 
-            var preview = Kit.Text(p.Text.Length > 260 ? p.Text[..260] + "…" : p.Text, "Text.Secondary");
-            preview.Margin = new Thickness(0, 6, 0, 0);
-            preview.MaxHeight = 60;
-            card.Children.Add(preview);
-
-            if (p.Variables.Count > 0)
-            {
-                var pills = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                foreach (string v in p.Variables)
-                    pills.Children.Add(new Pill { Tone = Tone.Warning, Text = "{" + v + "}", Margin = new Thickness(0, 0, 6, 0) });
-                card.Children.Add(pills);
-            }
-            list.Children.Add(Kit.Card(card));
+            var texts = new StackPanel { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+            var title = new WrapPanel();
+            var name = Kit.Text(p.Title, "Text.Headline", wrap: false);
+            name.Margin = new Thickness(0, 0, 8, 0);
+            title.Children.Add(name);
+            foreach (string v in p.Variables)
+                title.Children.Add(new Pill { Tone = Tone.Warning, Text = "{" + v + "}", Margin = new Thickness(0, 1, 4, 0), VerticalAlignment = VerticalAlignment.Center });
+            texts.Children.Add(title);
+            texts.Children.Add(Kit.Text(OneLine(p.Text), "Text.Secondary", wrap: false));
+            row.Children.Add(texts);
+            rows.Children.Add(row);
         }
+        list.Children.Add(Kit.Card(rows));
+    }
+
+    /// <summary>Текст шаблону одним рядком: без ``` і порожніх рядків.</summary>
+    static string OneLine(string text)
+    {
+        var parts = text.Replace("```", " ").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return string.Join(" · ", parts);
     }
 
     /// <summary>Вставити шаблон у чат (зі змінними — через аркуш вибору, який питає значення).</summary>

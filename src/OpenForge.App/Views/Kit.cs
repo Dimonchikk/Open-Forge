@@ -19,7 +19,8 @@ public static class Kit
 
     public static Button Button(string text, string? icon = null, string style = "Button.Secondary", Action? click = null)
     {
-        var b = new Button { Content = text };
+        // Кнопка ніколи не розтягується на висоту сусіднього тексту (у DockPanel це стається само собою).
+        var b = new Button { Content = text, VerticalAlignment = VerticalAlignment.Center };
         b.SetResourceReference(FrameworkElement.StyleProperty, style);
         if (icon != null) Ui.SetIcon(b, icon);
         if (click != null) b.Click += (_, _) => click();
@@ -42,7 +43,7 @@ public static class Kit
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         if (actions.Length > 0)
         {
-            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(16, 6, 0, 0) };
             foreach (var a in actions)
             {
                 if (a is FrameworkElement fe) fe.Margin = new Thickness(8, 0, 0, 0);
@@ -118,6 +119,19 @@ public static class Kit
         if (detail.Length > 0) texts.Children.Add(Text(detail, "Text.Secondary"));
         d.Children.Add(texts);
         return d;
+    }
+
+    /// <summary>Рядок, де широкий елемент (перемикач на кілька варіантів, повзунок) стоїть під текстом, а не стискає його збоку.</summary>
+    public static StackPanel Stacked(string title, string detail, FrameworkElement control)
+    {
+        var s = new StackPanel { Margin = new Thickness(16, 12, 16, 14) };
+        s.Children.Add(Text(title, "Text.Body", wrap: false));
+        if (detail.Length > 0) s.Children.Add(Text(detail, "Text.Secondary"));
+        control.HorizontalAlignment = HorizontalAlignment.Left;
+        control.VerticalAlignment = VerticalAlignment.Top;
+        control.Margin = new Thickness(0, 10, 0, 0);
+        s.Children.Add(control);
+        return s;
     }
 
     /// <summary>Порожній стан усередині сторінки (коли список порожній).</summary>

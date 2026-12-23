@@ -287,7 +287,7 @@
 
                 <TextBox x:Name="InputBox" Style="{StaticResource TextBox.Bare}" AcceptsReturn="True" TextWrapping="Wrap"
                          MinHeight="24" MaxHeight="220" FontSize="14"
-                         c:Field.Placeholder="Напиши повідомлення… («/» — шаблони, Shift+Enter — новий рядок)"
+                         c:Field.Placeholder="Запитай що завгодно…   «/» — шаблони"
                          Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnInputKeyDown" PreviewTextInput="OnInputText" />
 
                 <DockPanel Margin="-4,8,0,0">
@@ -331,7 +331,7 @@
                     <StackPanel Orientation="Horizontal">
                         <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Paperclip" ToolTip="Вкласти файл або фото (можна й перетягнути)"
                                 Command="{Binding AttachCommand}" />
-                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Library" ToolTip="Шаблони промтів («/»)" Click="OnPrompts" />
+                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="FileText" ToolTip="Шаблони промтів («/»)" Click="OnPrompts" />
                         <TextBlock Text="{Binding Status}" Style="{StaticResource Text.Secondary}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>

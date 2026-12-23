@@ -28,7 +28,7 @@
             <StackPanel x:Name="StorageSection" Tag="storage">
             <DockPanel Margin="0,24,0,8">
                 <c:ToneTile DockPanel.Dock="Left" Tone="Accent" Icon="HardDrive" Size="24" Margin="0,0,10,0" />
-                <TextBlock Text="Сховище" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" />
+                <TextBlock Text="Де лежать дані" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" />
             </DockPanel>
             <c:Card Padding="0">
                 <StackPanel>
@@ -40,7 +40,7 @@
                         </StackPanel>
                         <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                             <TextBlock Text="Папка даних" Style="{StaticResource Text.Body}" />
-                            <TextBlock Text="{Binding StorageFolder}" Style="{StaticResource Text.Secondary}" TextTrimming="CharacterEllipsis"
+                            <TextBlock Text="{Binding StorageFolder}" Style="{StaticResource Text.Secondary}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                                        ToolTip="{Binding StorageFolder}" />
                         </StackPanel>
                     </DockPanel>
@@ -103,17 +103,15 @@
                 <TextBlock Text="Вигляд" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" />
             </DockPanel>
             <c:Card Padding="0">
-                <DockPanel Margin="16,12,12,12">
-                    <c:SegmentedControl DockPanel.Dock="Right" SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}" VerticalAlignment="Center">
+                <StackPanel Margin="16,12,16,14">
+                    <TextBlock Text="Тема" Style="{StaticResource Text.Body}" />
+                    <TextBlock Text="«Як у Windows» перемикається сама разом із системою." Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+                    <c:SegmentedControl SelectedIndex="{Binding ThemeIndex, Mode=TwoWay}" HorizontalAlignment="Left" Margin="0,10,0,0">
                         <c:SegmentedItem Content="Як у Windows" />
                         <c:SegmentedItem Content="Світла" />
                         <c:SegmentedItem Content="Темна" />
                     </c:SegmentedControl>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Тема" Style="{StaticResource Text.Body}" />
-                        <TextBlock Text="«Як у Windows» перемикається сама разом із системою." Style="{StaticResource Text.Secondary}" />
-                    </StackPanel>
-                </DockPanel>
+                </StackPanel>
             </c:Card>
 
             </StackPanel>

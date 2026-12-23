@@ -107,35 +107,33 @@ public partial class SettingsPage : UserControl
         engines.Children.Add(Kit.Row("Ollama", "Основний рушій: каталог «Моделі», завантаження й усі розділи програми.",
             new ToneTile { Tone = Tone.Success, Icon = "Package", Size = 32 }));
         engines.Children.Add(Kit.Divider());
-        var magStatus = Kit.Text("Перевіряю…", "Text.Caption", wrap: false);
-        var magToggle = new ToggleSwitch { IsChecked = s.UseMagnitude, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Показувати моделі Magnitude у виборі моделі" };
+        var magStatus = Kit.Text("Перевіряю…", "Text.Secondary");
+        var magToggle = new ToggleSwitch { IsChecked = s.UseMagnitude, VerticalAlignment = VerticalAlignment.Top, ToolTip = "Показувати моделі Magnitude у виборі моделі" };
         magToggle.Checked += (_, _) => { SettingsStore.Update(x => x.UseMagnitude = true); _ = Vm?.Chat.RefreshModelsAsync(); };
         magToggle.Unchecked += (_, _) => { SettingsStore.Update(x => x.UseMagnitude = false); _ = Vm?.Chat.RefreshModelsAsync(); };
         var magAction = Kit.Button("Встановити", "Download", click: () => { });
-        var magText = new StackPanel();
-        magText.Children.Add(Kit.Text("Запускає великі моделі (наприклад, 35B-A3B), розкладаючи їх між відеокартою, оперативною пам'яттю й SSD. " +
-                                      "Моделі для нього завантажуються в самій програмі Magnitude, а тут з'являються з позначкою «magnitude/».", "Text.Secondary"));
-        magText.Children.Add(magStatus);
+        var magMove = Kit.Button("Моделі — у папку Open Forge", "HardDrive", click: () => { });
+        magMove.Margin = new Thickness(8, 0, 0, 0);
         var magModels = Kit.Text("", "Text.Caption", wrap: false);
-        magModels.TextTrimming = TextTrimming.CharacterEllipsis;
-        var magMove = Kit.Button("Зберігати моделі тут", "HardDrive", "Button.Ghost", () => { });
-        magMove.HorizontalAlignment = HorizontalAlignment.Left;
-        magMove.Margin = new Thickness(-8, 4, 0, 0);
-        magText.Children.Add(magModels);
-        magText.Children.Add(magMove);
-        var magRow = new DockPanel { Margin = new Thickness(16, 12, 16, 12) };
-        var magRight = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        magAction.Margin = new Thickness(12, 0, 10, 0);
-        magRight.Children.Add(magAction);
-        magRight.Children.Add(magToggle);
-        DockPanel.SetDock(magRight, Dock.Right);
-        magRow.Children.Add(magRight);
+        magModels.Margin = new Thickness(0, 8, 0, 0);
+        var magButtons = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        magButtons.Children.Add(magAction);
+        magButtons.Children.Add(magMove);
+
+        var magRow = new DockPanel { Margin = new Thickness(16, 14, 16, 14) };
+        DockPanel.SetDock(magToggle, Dock.Right);
+        magRow.Children.Add(magToggle);
         var magTile = new ToneTile { Tone = Tone.Purple, Icon = "Zap", Size = 32, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top };
         DockPanel.SetDock(magTile, Dock.Left);
         magRow.Children.Add(magTile);
-        var magTitles = new StackPanel();
+        var magTitles = new StackPanel { Margin = new Thickness(0, 0, 16, 0) };
         magTitles.Children.Add(Kit.Text("Magnitude", "Text.Headline"));
-        magTitles.Children.Add(magText);
+        magTitles.Children.Add(Kit.Text("Для великих моделей (наприклад, 35B-A3B): розкладає їх між відеокартою, оперативною пам'яттю й SSD. " +
+                                        "Моделі завантажуються в самому Magnitude й з'являються тут з позначкою «magnitude/».", "Text.Secondary"));
+        magStatus.Margin = new Thickness(0, 8, 0, 0);
+        magTitles.Children.Add(magStatus);
+        magTitles.Children.Add(magButtons);
+        magTitles.Children.Add(magModels);
         magRow.Children.Add(magTitles);
         engines.Children.Add(magRow);
         modelSection.Children.Add(Kit.Card(engines));
@@ -152,7 +150,7 @@ public partial class SettingsPage : UserControl
             SettingsStore.Update(x => x.SystemPrompt = prompt.Text);
         });
         reset.HorizontalAlignment = HorizontalAlignment.Left;
-        reset.Margin = new Thickness(8, 4, 0, 0);
+        reset.Margin = new Thickness(4, -4, 0, 0);
         var promptBox = new StackPanel { Margin = new Thickness(16, 12, 16, 12) };
         promptBox.Children.Add(Kit.Text("Модель читає її перед кожною розмовою — у чаті, порівнянні й агенті.", "Text.Secondary"));
         prompt.Margin = new Thickness(0, 8, 0, 0);
@@ -173,9 +171,9 @@ public partial class SettingsPage : UserControl
             SettingsStore.Update(x => x.ContextSize = value);
             if (Vm is { } vm) vm.Memory.Limit = value;
         };
-        modelSection.Children.Add(Kit.Card(Kit.Row("Скільки модель пам'ятає",
+        modelSection.Children.Add(Kit.Card(Kit.Stacked("Скільки модель пам'ятає",
             "Більше — модель пам'ятає довшу розмову й більші файли, але потребує більше пам'яті й повільніше відповідає. " + ContextAdvice(),
-            null, ctx)));
+            ctx)));
 
         // Температура
         modelSection.Children.Add(Gap(Kit.Section("Стиль відповідей", Tone.Warning, "WandSparkles")));
@@ -196,7 +194,10 @@ public partial class SettingsPage : UserControl
         tempRight.Children.Add(slider);
         tempRight.Children.Add(label);
         var styleCard = new StackPanel();
-        styleCard.Children.Add(Kit.Row("Температура", "Менше — точніші й передбачуваніші відповіді (код, факти), більше — різноманітніші (ідеї, тексти).", null, tempRight));
+        label.TextAlignment = TextAlignment.Left;
+        label.Margin = new Thickness(14, 0, 0, 0);
+        slider.Width = 240;
+        styleCard.Children.Add(Kit.Stacked("Температура", "Менше — точніші й передбачуваніші відповіді (код, факти), більше — різноманітніші (ідеї, тексти).", tempRight));
         styleCard.Children.Add(Kit.Divider());
 
         // «Думати»
@@ -208,9 +209,9 @@ public partial class SettingsPage : UserControl
         {
             if (think.SelectedIndex >= 0) SettingsStore.Update(x => x.ThinkMode = keys[think.SelectedIndex]);
         };
-        styleCard.Children.Add(Kit.Row("Думки моделі",
+        styleCard.Children.Add(Kit.Stacked("Думки моделі",
             "Для моделей, що вміють міркувати (Qwen 3, DeepSeek R1, GPT-OSS…): «Думати» — розумніше, але довше. Можна змінити й у самому чаті.",
-            null, think));
+            think));
         styleCard.Children.Add(Kit.Divider());
 
         var skills = new ToggleSwitch { IsChecked = s.SkillProposals, VerticalAlignment = VerticalAlignment.Center };
@@ -226,10 +227,10 @@ public partial class SettingsPage : UserControl
     {
         // Де лежать (і куди завантажуватимуться) моделі Magnitude.
         bool ours = Magnitude.UsesOurFolder;
-        modelsLine.Text = "Моделі: " + Magnitude.ModelsDir;
+        modelsLine.Text = "Папка моделей: " + Magnitude.ModelsDir;
         modelsLine.ToolTip = Magnitude.ModelsDir;
         move.Visibility = ours ? Visibility.Collapsed : Visibility.Visible;
-        move.Content = $"Зберігати моделі в {Magnitude.OurModelsDir}";
+        move.ToolTip = "Перенести моделі Magnitude в " + Magnitude.OurModelsDir + " — поруч з моделями Ollama";
         move.Click += async (_, _) =>
         {
             if (await Magnitude.RunningAsync())
@@ -256,7 +257,8 @@ public partial class SettingsPage : UserControl
         var models = running ? await Magnitude.ModelsAsync() : null;
         status.Text = running
             ? $"Працює · моделей: {models?.Count ?? 0}" + (models is { Count: 0 } ? " — завантаж модель у програмі Magnitude" : "")
-            : installed ? "Встановлено, але не запущено" : "Не встановлено — безкоштовно, з відкритим кодом (magnitude.dev)";
+            : installed ? "Встановлено, але не запущено"
+            : "Не встановлено. Безкоштовно, з відкритим кодом (magnitude.dev). Після «Встановити» моделі завантажуватимуться в " + Magnitude.OurModelsDir + ".";
         action.Content = running ? "Оновити" : installed ? "Запустити" : "Встановити";
         action.Click += async (_, _) =>
         {

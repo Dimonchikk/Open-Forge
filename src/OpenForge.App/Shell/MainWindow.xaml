@@ -120,6 +120,7 @@
                                 c:Ui.Icon="SquarePen" Content="{Binding NewItemLabel}" Command="{Binding NewItemCommand}"
                                 ToolTip="Ctrl+N" Margin="-2,0,-2,4" />
                         <TextBox x:Name="SearchBox" Style="{StaticResource TextBox.Search}" c:Field.Placeholder="Пошук у чатах"
+                                 Visibility="{Binding IsCodeMode, Converter={StaticResource InvertVisible}}"
                                  Text="{Binding Chat.Search, UpdateSourceTrigger=PropertyChanged, Delay=200}" />
                     </StackPanel>
 
@@ -227,7 +228,7 @@
                                     </ListBox.ItemContainerStyle>
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch"
+                                            <Button Style="{x:Null}" MinHeight="0" Margin="0" Background="Transparent" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch"
                                                     Command="{Binding DataContext.OpenProjectCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                     CommandParameter="{Binding Folder}" Cursor="Hand" Focusable="False">
                                                 <Button.Template>

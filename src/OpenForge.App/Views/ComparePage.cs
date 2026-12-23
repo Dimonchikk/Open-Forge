@@ -36,7 +36,9 @@ public sealed class ComparePage : UserControl
         var root = new DockPanel { Margin = new Thickness(24, 20, 24, 20) };
 
         // ── Шапка ──
-        var head = new DockPanel { Margin = new Thickness(8, 0, 8, 12) };
+        var head = new DockPanel { Margin = new Thickness(8, 0, 8, 16) };
+        add.VerticalAlignment = VerticalAlignment.Top;
+        add.Margin = new Thickness(16, 6, 0, 0);
         DockPanel.SetDock(add, Dock.Right);
         head.Children.Add(add);
         var titles = new StackPanel();
@@ -139,9 +141,19 @@ public sealed class ComparePage : UserControl
             Grid.SetColumn(columns[i].Card, i);
             grid.Children.Add(columns[i].Card);
         }
-        add.IsEnabled = columns.Count < 3 && work == null;
+        add.IsEnabled = columns.Count < 3 && work == null && vm.Chat.Models.Count > 0;
+        run.IsEnabled = work == null && vm.Chat.Models.Count > 0;
         if (vm.Chat.Models.Count == 0)
-            columns.ForEach(c => c.State.Text = "Немає встановлених моделей — завантаж їх у «Моделях».");
+        {
+            // Без моделей порожні колонки нічого не пояснюють — показуємо, що робити.
+            grid.Children.Clear();
+            grid.ColumnDefinitions.Clear();
+            var empty = Kit.Empty(Tone.Purple, "Columns3", "Спершу потрібні моделі",
+                "Встанови дві-три моделі в «Моделях» — і тут побачиш їхні відповіді на одне питання поруч, зі швидкістю кожної.",
+                Kit.Button("Відкрити «Моделі»", "Package", "Button.Primary", () => vm.Page = Page.Models));
+            empty.VerticalAlignment = VerticalAlignment.Center;
+            grid.Children.Add(empty);
+        }
     }
 
     async Task RunAsync()
