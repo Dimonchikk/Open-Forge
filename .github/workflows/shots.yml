@@ -6,6 +6,9 @@ on:
   push:
     branches: [shots]
 
+permissions:
+  contents: write
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -31,8 +34,12 @@ jobs:
           $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/shots', "`"$dir`"" -PassThru
           if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'timeout' }
           Get-ChildItem $dir | Select-Object Name, Length
-      - uses: actions/upload-artifact@v4
+      - name: Викласти знімки в гілку shots-out
         if: always()
-        with:
-          name: shots
-          path: shots/
+        shell: bash
+        run: |
+          cd shots
+          git init -q -b shots-out
+          git config user.name "shots"; git config user.email "shots@users.noreply.github.com"
+          git add -A && git commit -qm "Знімки ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shots-out
