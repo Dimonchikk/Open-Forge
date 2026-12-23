@@ -37,18 +37,20 @@ jobs:
           Get-ChildItem $dir | Select-Object Name, Length
       - name: Встановити Ollama й моделі
         shell: powershell
+        timeout-minutes: 15
         run: |
-          Invoke-WebRequest https://ollama.com/download/OllamaSetup.exe -OutFile OllamaSetup.exe
-          Start-Process .\OllamaSetup.exe -ArgumentList '/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES' -Wait
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip -OutFile ollama.zip
+          Expand-Archive ollama.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Ollama" -Force
           $ollama = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
-          Get-Process "ollama app" -ErrorAction SilentlyContinue | Stop-Process -Force
-          if (-not (Get-Process ollama -ErrorAction SilentlyContinue)) { Start-Process $ollama -ArgumentList 'serve' -WindowStyle Hidden }
-          Start-Sleep 8
+          Start-Process $ollama -ArgumentList 'serve' -WindowStyle Hidden
+          Start-Sleep 6
           & $ollama pull qwen2.5:1.5b
           & $ollama pull smollm2:360m
           & $ollama list
       - name: Самоперевірка
         shell: powershell
+        timeout-minutes: 25
         run: |
           $dir = "$env:GITHUB_WORKSPACE\shots"
           $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/selftest', "`"$dir`"" -PassThru
