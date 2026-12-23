@@ -17,6 +17,7 @@ public partial class App : Application
 
     /// <summary>Запуск з «Програми та компоненти» → «Видалити»: головне вікно одразу показує вікно видалення.</summary>
     public static bool StartWithUninstall { get; private set; }
+    public static string? ShotsDir { get; private set; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -31,9 +32,12 @@ public partial class App : Application
 
         bool Has(string key) => e.Args.Any(a => a.Equals(key, StringComparison.OrdinalIgnoreCase));
         StartWithUninstall = Has("/uninstall");
+        // /shots <папка> — службовий режим для перевірки дизайну: знімки всіх розділів у світлій і темній темі.
+        int shotsAt = Array.FindIndex(e.Args, a => a.Equals("/shots", StringComparison.OrdinalIgnoreCase));
+        if (shotsAt >= 0 && shotsAt + 1 < e.Args.Length) ShotsDir = e.Args[shotsAt + 1];
 
         // Ще не встановлено (запустили щойно завантажений файл) — вікно встановлення замість програми.
-        if (!gallery && !Has("/portable") && !StartWithUninstall && !Services.Setup.IsInstalledCopy)
+        if (!gallery && ShotsDir == null && !Has("/portable") && !StartWithUninstall && !Services.Setup.IsInstalledCopy)
         {
             ThemeService.Initialize(this);
             var setup = new InstallWindow();
@@ -42,7 +46,7 @@ public partial class App : Application
             return;
         }
 
-        if (!gallery)
+        if (!gallery && ShotsDir == null)
         {
             single = new SingleInstance(
                 () => Dispatcher.BeginInvoke(() => (MainWindow as Shell.MainWindow)?.BringToFront()),

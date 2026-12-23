@@ -50,7 +50,8 @@ public partial class MainWindow : AppWindow
         SizeChanged += (_, _) => AdaptToWidth();
         Loaded += async (_, _) =>
         {
-            if (App.StartWithUninstall) await UninstallSheet.ShowAsync(Sheets);
+            if (App.ShotsDir is { } shots) await TakeShotsAsync(shots);
+            else if (App.StartWithUninstall) await UninstallSheet.ShowAsync(Sheets);
             else await AskStorageAsync();
         };
     }

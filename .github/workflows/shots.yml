@@ -1,0 +1,36 @@
+# Open Forge — знімки екрана всіх розділів (світла й темна тема) для перевірки дизайну. Запуск вручну.
+name: Знімки
+
+on:
+  workflow_dispatch:
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  shots:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Зібрати
+        shell: powershell
+        run: ./build.ps1 *>&1 | Tee-Object -FilePath build.log
+      - name: Помилки
+        if: always()
+        shell: bash
+        run: tr -d '\000\r' < build.log | grep -aE "error [A-Z]+[0-9]+" | sed 's/ \[.*csproj\]//' | sort -u | head -40 || true
+      - name: Знімки
+        shell: powershell
+        run: |
+          $dir = "$env:GITHUB_WORKSPACE\shots"
+          $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/shots', "`"$dir`"" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'timeout' }
+          Get-ChildItem $dir | Select-Object Name, Length
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots/

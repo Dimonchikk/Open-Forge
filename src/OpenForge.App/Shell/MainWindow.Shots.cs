@@ -1,0 +1,84 @@
+// Open Forge — службовий режим «/shots <папка>»: знімає кожен розділ у світлій і темній темі в PNG.
+// Потрібен, щоб перевіряти дизайн на справжній Windows (GitHub Actions) без людини біля екрана.
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using OpenForge.App.Theme;
+using OpenForge.Core.Storage;
+
+namespace OpenForge.App.Shell;
+
+public partial class MainWindow
+{
+    async Task TakeShotsAsync(string dir)
+    {
+        Directory.CreateDirectory(dir);
+        Width = 1320;
+        Height = 860;
+        Left = 0;
+        Top = 0;
+        string demo = Path.Combine(Path.GetTempPath(), "OpenForgeDemo");
+        Directory.CreateDirectory(demo);
+        File.WriteAllText(Path.Combine(demo, "README.md"), "# Demo\nПроєкт для знімка.");
+        File.WriteAllText(Path.Combine(demo, "main.py"), "print('hello')\n");
+
+        int n = 0;
+        foreach (var mode in new[] { ThemeMode.Light, ThemeMode.Dark })
+        {
+            ThemeService.SetMode(mode);
+            string t = mode == ThemeMode.Light ? "light" : "dark";
+            await Task.Delay(800);
+
+            async Task Shot(string name, Action? act = null, int wait = 900)
+            {
+                try { act?.Invoke(); } catch (Exception e) { File.AppendAllText(Path.Combine(dir, "errors.txt"), $"{name}: {e}\n"); }
+                await Task.Delay(wait);
+                Save(Path.Combine(dir, $"{++n:00}-{t}-{name}.png"));
+            }
+
+            vm.Mode = AppMode.Chat;
+            await Shot("chat", () => vm.Page = Page.Chat, 1500);
+            await Shot("models", () => vm.Page = Page.Models, 2000);
+            await Shot("knowledge", () => vm.Page = Page.Knowledge);
+            await Shot("compare", () => vm.Page = Page.Compare);
+            await Shot("devices", () => vm.Page = Page.Devices, 1500);
+            foreach (var cat in new[] { "general", "model", "memory", "templates", "storage", "about" })
+                await Shot("settings-" + cat, () => { vm.Page = Page.Settings; settingsPage?.Show(cat); });
+            vm.Mode = AppMode.Code;
+            await Shot("code-empty", () => vm.Page = Page.Code);
+            await Shot("code-project", () => vm.ProjectFolder = demo, 1500);
+            vm.Mode = AppMode.Chat;
+            vm.Page = Page.Chat;
+            await Shot("storage-sheet", () => _ = Sheets.Show(new Views.StorageSheet(firstRun: true, vm), 560));
+            Sheets.Close();
+            await Shot("ollama-sheet", () => _ = ShowInstallOllamaAsync());
+            Sheets.Close();
+            await Task.Delay(400);
+            await Shot("narrow", () => { Width = 760; }, 1200);
+            Width = 1320;
+            await Task.Delay(600);
+        }
+        Application.Current.Shutdown();
+    }
+
+    void Save(string file)
+    {
+        if (Content is not FrameworkElement root) return;
+        double w = root.ActualWidth, h = root.ActualHeight;
+        if (w < 1 || h < 1) return;
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle((Brush)FindResource("Brush.WindowBg"), null, new Rect(0, 0, w, h));
+            dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, w, h));
+        }
+        var bmp = new RenderTargetBitmap((int)(w * dpi.DpiScaleX), (int)(h * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        bmp.Render(visual);
+        var enc = new PngBitmapEncoder();
+        enc.Frames.Add(BitmapFrame.Create(bmp));
+        using var fs = File.Create(file);
+        enc.Save(fs);
+    }
+}
