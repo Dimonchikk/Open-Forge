@@ -162,6 +162,7 @@ public sealed class CodePage : UserControl
         Loaded += async (_, _) =>
         {
             SwitchProject();
+            FillModels();
             await vm.Chat.RefreshModelsAsync();
             FillModels();
             input.Focus();
