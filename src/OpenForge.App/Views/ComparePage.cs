@@ -49,8 +49,13 @@ public sealed class ComparePage : UserControl
         root.Children.Add(head);
 
         // ── Поле питання ──
-        question = Kit.Area("", 76);
-        Field.SetPlaceholder(question, "Питання для всіх моделей… (Ctrl+Enter — порівняти)");
+        question = new TextBox
+        {
+            AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 24, MaxHeight = 180, FontSize = 14,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalAlignment = VerticalAlignment.Center,
+        };
+        question.SetResourceReference(StyleProperty, "TextBox.Bare");
+        Field.SetPlaceholder(question, "Питання для всіх моделей…   Ctrl+Enter — порівняти");
         question.KeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.Enter && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
@@ -62,14 +67,16 @@ public sealed class ComparePage : UserControl
         run = Kit.Button("Порівняти", "Columns3", "Button.Primary", () => _ = RunAsync());
         stop = Kit.Button("Зупинити", "Square", click: () => work?.Cancel());
         stop.Visibility = Visibility.Collapsed;
-        var bottom = new DockPanel { Margin = new Thickness(8, 12, 8, 0) };
+        var inner = new DockPanel();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(10, 0, 0, 0) };
         buttons.Children.Add(stop);
         buttons.Children.Add(run);
         stop.Margin = new Thickness(0, 0, 8, 0);
         DockPanel.SetDock(buttons, Dock.Right);
-        bottom.Children.Add(buttons);
-        bottom.Children.Add(question);
+        inner.Children.Add(buttons);
+        inner.Children.Add(question);
+        var bottom = new Card { Content = inner, Padding = new Thickness(14, 10, 10, 10), CornerRadius = new CornerRadius(18), Margin = new Thickness(8, 12, 8, 0) };
+        bottom.MouseLeftButtonUp += (_, _) => question.Focus();
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
 

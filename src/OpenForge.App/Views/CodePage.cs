@@ -111,7 +111,7 @@ public sealed class CodePage : UserControl
         models.ToolTip = "Модель агента — краще та, що вміє інструменти (Qwen 3, Qwen 2.5 Coder…)";
         models.SelectionChanged += (_, _) =>
         {
-            if (models.SelectedItem is string m) SettingsStore.Update(s => s.AgentModel = m);
+            if (models.SelectedItem is string m && vm.Chat.Models.Contains(m)) SettingsStore.Update(s => s.AgentModel = m);
         };
         foreach (string p in new[] { "Питати завжди", "Авто", "Повний доступ" })
             permission.Items.Add(new SegmentedItem { Content = p });
@@ -170,7 +170,16 @@ public sealed class CodePage : UserControl
 
     void FillModels()
     {
-        string? keep = models.SelectedItem as string ?? SettingsStore.Current.AgentModel;
+        if (vm.Chat.Models.Count == 0)
+        {
+            // Порожній список виглядає як збій — кажемо прямо, чого бракує.
+            models.ItemsSource = new[] { "Немає моделей" };
+            models.SelectedIndex = 0;
+            models.IsEnabled = false;
+            return;
+        }
+        models.IsEnabled = current?.Work == null;
+        string? keep = models.SelectedItem as string is { } sel && vm.Chat.Models.Contains(sel) ? sel : SettingsStore.Current.AgentModel;
         models.ItemsSource = vm.Chat.Models.ToList();
         models.SelectedItem = keep != null && vm.Chat.Models.Contains(keep) ? keep : PreferredModel();
     }
@@ -279,7 +288,8 @@ public sealed class CodePage : UserControl
         bool running = current?.Work != null;
         send.Visibility = running ? Visibility.Collapsed : Visibility.Visible;
         stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-        permission.IsEnabled = models.IsEnabled = !running;
+        permission.IsEnabled = !running;
+        models.IsEnabled = !running && vm.Chat.Models.Count > 0;
         busyDot.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         status.Text = current?.Status ?? "";
     }
