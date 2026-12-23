@@ -35,6 +35,25 @@ jobs:
           $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/shots', "`"$dir`"" -PassThru
           if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'timeout' }
           Get-ChildItem $dir | Select-Object Name, Length
+      - name: Встановити Ollama й моделі
+        shell: powershell
+        run: |
+          Invoke-WebRequest https://ollama.com/download/OllamaSetup.exe -OutFile OllamaSetup.exe
+          Start-Process .\OllamaSetup.exe -ArgumentList '/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES' -Wait
+          $ollama = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
+          Get-Process "ollama app" -ErrorAction SilentlyContinue | Stop-Process -Force
+          if (-not (Get-Process ollama -ErrorAction SilentlyContinue)) { Start-Process $ollama -ArgumentList 'serve' -WindowStyle Hidden }
+          Start-Sleep 8
+          & $ollama pull qwen2.5:1.5b
+          & $ollama pull smollm2:360m
+          & $ollama list
+      - name: Самоперевірка
+        shell: powershell
+        run: |
+          $dir = "$env:GITHUB_WORKSPACE\shots"
+          $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/selftest', "`"$dir`"" -PassThru
+          if (-not $p.WaitForExit(1200000)) { $p.Kill(); Add-Content "$dir\report.txt" 'TIMEOUT всієї самоперевірки' }
+          Get-Content "$dir\report.txt" -Encoding UTF8
       - name: Викласти знімки в гілку shots-out
         if: success()
         shell: bash

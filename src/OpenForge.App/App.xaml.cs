@@ -18,6 +18,7 @@ public partial class App : Application
     /// <summary>Запуск з «Програми та компоненти» → «Видалити»: головне вікно одразу показує вікно видалення.</summary>
     public static bool StartWithUninstall { get; private set; }
     public static string? ShotsDir { get; private set; }
+    public static bool SelfTest { get; private set; }
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -35,6 +36,9 @@ public partial class App : Application
         // /shots <папка> — службовий режим для перевірки дизайну: знімки всіх розділів у світлій і темній темі.
         int shotsAt = Array.FindIndex(e.Args, a => a.Equals("/shots", StringComparison.OrdinalIgnoreCase));
         if (shotsAt >= 0 && shotsAt + 1 < e.Args.Length) ShotsDir = e.Args[shotsAt + 1];
+        // /selftest <папка> — справжня перевірка з запущеною Ollama: чат, моделі, агент; звіт і знімки.
+        int testAt = Array.FindIndex(e.Args, a => a.Equals("/selftest", StringComparison.OrdinalIgnoreCase));
+        if (testAt >= 0 && testAt + 1 < e.Args.Length) { ShotsDir = e.Args[testAt + 1]; SelfTest = true; }
 
         // Ще не встановлено (запустили щойно завантажений файл) — вікно встановлення замість програми.
         if (!gallery && ShotsDir == null && !Has("/portable") && !StartWithUninstall && !Services.Setup.IsInstalledCopy)

@@ -303,6 +303,20 @@ public sealed class CodePage : UserControl
 
     // ── Запуск ──
 
+    /// <summary>Для самоперевірки (/selftest): дати агенту завдання з повним доступом і дочекатися кінця.</summary>
+    internal async Task<string> SelfTestAsync(string task, TimeSpan timeout)
+    {
+        permission.SelectedIndex = 2;
+        input.Text = task;
+        var run = RunAsync();
+        var until = DateTime.Now + timeout;
+        await Task.Delay(500);
+        while (current?.Work != null && DateTime.Now < until) await Task.Delay(500);
+        if (current?.Work != null) { current.Work.Cancel(); await run; return "TIMEOUT"; }
+        await run;
+        return current == null ? "no session" : string.Join("\n", current.Data.Feed.Select(f => $"[{f.Kind}{(f.Ok is { } ok ? (ok ? " ok" : " FAIL") : "")}] {f.Text} {f.Summary}".Trim()));
+    }
+
     async Task RunAsync()
     {
         if (current is not { } s || s.Work != null) return;
