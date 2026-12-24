@@ -369,7 +369,7 @@
                     </Button>
 
                     <TextBlock Text="{Binding ToolbarTitle}" Style="{StaticResource Text.Headline}" VerticalAlignment="Center" Margin="8,0,0,0"
-                               TextTrimming="CharacterEllipsis" />
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding ToolbarTitle}" />
                 </DockPanel>
                 <Border Style="{StaticResource Divider}" VerticalAlignment="Bottom" />
 

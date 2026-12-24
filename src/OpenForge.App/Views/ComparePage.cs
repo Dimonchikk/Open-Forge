@@ -85,17 +85,23 @@ public sealed class ComparePage : UserControl
 
         Loaded += async (_, _) =>
         {
-            if (columns.Count == 0 && vm.Chat.Models.Count == 0) Layout();   // поки моделі підтягуються — не порожнє місце
+            // Колонки — одразу з уже відомих моделей; оновлення списку з Ollama може тривати кілька секунд.
+            Build();
             await vm.Chat.RefreshModelsAsync();
-            if (columns.Count == 0)
-            {
-                var models = vm.Chat.Models.ToList();
-                AddColumn(models.ElementAtOrDefault(0));
-                AddColumn(models.ElementAtOrDefault(1) ?? models.ElementAtOrDefault(0));
-            }
-            else foreach (var c in columns) FillPicker(c, c.Picker.SelectedItem as string);
-            Layout();
+            Build();
         };
+    }
+
+    void Build()
+    {
+        if (columns.Count == 0 && vm.Chat.Models.Count > 0)
+        {
+            var models = vm.Chat.Models.ToList();
+            AddColumn(models.ElementAtOrDefault(0));
+            AddColumn(models.ElementAtOrDefault(1) ?? models.ElementAtOrDefault(0));
+        }
+        else foreach (var c in columns) FillPicker(c, c.Picker.SelectedItem as string);
+        Layout();
     }
 
     void FillPicker(Column c, string? select)
@@ -162,6 +168,19 @@ public sealed class ComparePage : UserControl
             empty.VerticalAlignment = VerticalAlignment.Center;
             grid.Children.Add(empty);
         }
+    }
+
+    /// <summary>Для самоперевірки: поставити питання всім колонкам і повернути відповіді.</summary>
+    internal async Task<string> SelfTestAsync(string q, TimeSpan timeout)
+    {
+        Build();
+        question.Text = q;
+        var t = RunAsync();
+        var until = DateTime.Now + timeout;
+        while (work != null && DateTime.Now < until) await Task.Delay(500);
+        if (work != null) { work.Cancel(); }
+        await t;
+        return string.Join("\n", columns.Select(c => $"{c.Picker.SelectedItem}: [{c.Stats.Text}] [{c.State.Text}] {c.Answer.Markdown?.Replace('\n', ' ')}"));
     }
 
     async Task RunAsync()

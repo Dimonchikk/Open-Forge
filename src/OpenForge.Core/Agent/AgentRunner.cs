@@ -213,6 +213,12 @@ public sealed partial class AgentRunner
                 ["text"] = Str("Text to type (for 'type') or keys (for 'key')."),
             }, "title"));
 
+    string Relative(string text)
+    {
+        string root = Folder.TrimEnd('\\', '/');
+        return text.Replace(root + "\\", "", StringComparison.OrdinalIgnoreCase).Replace(root + "/", "", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static string Describe(ToolCall c)
     {
         switch (c.Name)
@@ -535,7 +541,8 @@ public sealed partial class AgentRunner
             foreach (var call in calls)
             {
                 ct.ThrowIfCancellationRequested();
-                var shown = new AgentStep(call.Name, Describe(call));
+                // У назві кроку — шлях відносно проєкту: «hello.py», а не «C:\Users\…\hello.py».
+                var shown = new AgentStep(call.Name, Relative(Describe(call)));
                 StepStarted?.Invoke(shown);
                 bool ok;
                 string result;

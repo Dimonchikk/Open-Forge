@@ -52,8 +52,30 @@ public partial class MainWindow
 
             vm.Page = Page.Models;
             await Shot("models-installed", 3500);
+            // ── Експорт розмови ──
+            try
+            {
+                var conv = Core.Chat.ChatStore.Open(vm.Chat.Recent[0].Id);
+                if (conv != null)
+                {
+                    string md = Services.ChatExport.ToMarkdown(conv);
+                    Log($"Експорт Markdown: {md.Length} символів, є питання: {md.Contains("Python")}");
+                    string docx = Path.Combine(dir, "export.docx");
+                    Services.ChatExport.SaveDocx(conv, docx);
+                    Log($"Експорт DOCX: {new FileInfo(docx).Length} байт");
+                    string pdf = Path.Combine(dir, "export.pdf");
+                    await Services.ChatExport.SavePdfAsync(conv, pdf);
+                    Log($"Експорт PDF: {(File.Exists(pdf) ? new FileInfo(pdf).Length + " байт" : "FAIL — файлу немає")}");
+                }
+                else Log("FAIL: збережений чат не читається");
+            }
+            catch (Exception e) { Log("FAIL експорт: " + e.Message); }
+
             vm.Page = Page.Compare;
-            await Shot("compare-ready", 2000);
+            await Task.Delay(1500);
+            if (comparePage != null)
+                Log("Порівняння:\n" + await comparePage.SelfTestAsync("Назви столицю України одним словом.", TimeSpan.FromMinutes(4)));
+            await Shot("compare-ready", 1000);
             vm.Page = Page.Devices;
             await Shot("devices", 2000);
 
