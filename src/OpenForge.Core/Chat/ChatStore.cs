@@ -47,6 +47,9 @@ public sealed class Conversation
     /// <summary>Кольорова мітка: Accent, Success, Warning, Danger, Purple, Teal (null — без мітки).</summary>
     [JsonPropertyName("color")] public string? Color { get; set; }
 
+    /// <summary>Проєкт, до якого належить чат (null — без проєкту). Інструкції й файли проєкту йдуть у модель.</summary>
+    [JsonPropertyName("project")] public string? Project { get; set; }
+
     /// <summary>Чат, від якого цей відгалужено (гілка розмови).</summary>
     [JsonPropertyName("branch_of")] public string? BranchOf { get; set; }
     [JsonPropertyName("messages")] public List<StoredMessage> Messages { get; set; } = [];
@@ -54,7 +57,7 @@ public sealed class Conversation
 
 /// <summary>Рядок списку чатів (без повідомлень).</summary>
 public sealed record ChatSummary(string Id, string Title, DateTime Updated, bool Pinned, string SearchText,
-                                 string? Folder = null, string? Color = null)
+                                 string? Folder = null, string? Color = null, string? Project = null)
 {
     public bool HasColor => Color != null;
 }
@@ -162,7 +165,7 @@ public static class ChatStore
             if (sb.Length > 20000) break;
             sb.Append(m.Content).Append('\n');
         }
-        return new ChatSummary(c.Id, c.Title, c.Updated, c.Pinned, sb.ToString(), c.Folder, c.Color);
+        return new ChatSummary(c.Id, c.Title, c.Updated, c.Pinned, sb.ToString(), c.Folder, c.Color, c.Project);
     }
 
     /// <summary>Чи є такий чат на диску (його могли видалити, поки модель відповідала).</summary>
@@ -205,6 +208,14 @@ public static class ChatStore
         Save(c, touch: false);
     }
 
+    /// <summary>Перенести чат у проєкт (null — вийняти з проєкту).</summary>
+    public static void SetProject(string id, string? project)
+    {
+        if (Open(id) is not { } c) return;
+        c.Project = string.IsNullOrWhiteSpace(project) ? null : project;
+        Save(c, touch: false);
+    }
+
     public static void SetColor(string id, string? color)
     {
         if (Open(id) is not { } c) return;
@@ -233,6 +244,7 @@ public static class ChatStore
             Title = "↳ " + source.Title.TrimStart('↳', ' '),
             Model = source.Model,
             BranchOf = source.Id,
+            Project = source.Project,   // гілка лишається в тому ж проєкті
             Messages = copy,
         };
         Save(branch);

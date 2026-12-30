@@ -29,7 +29,7 @@ public partial class MainWindow : AppWindow
     {
         InitializeComponent();
         DataContext = vm;
-        navLists = [ChatNav, CodeNav, SharedNav, SettingsNav];
+        navLists = [ChatNav];
         foreach (var list in navLists) list.SelectionChanged += OnNavSelected;
         ShowPage(vm.Page);
 
@@ -42,12 +42,28 @@ public partial class MainWindow : AppWindow
         // Клік по вже відкритому чату, коли на екрані інший розділ, — повертає до чату.
         foreach (var list in new[] { PinnedChats, RecentChats })
             list.PreviewMouseLeftButtonUp += (_, _) => Dispatcher.BeginInvoke(() => vm.Page = Page.Chat);
+        CodeSessionList.PreviewMouseLeftButtonUp += (_, _) => Dispatcher.BeginInvoke(() => vm.Page = Page.Code);
+
+        // Артефакти з відповідей — у панелі праворуч від чату.
+        Controls.MarkdownView.ArtifactRequested += ShowArtifact;
+        Closed += (_, _) => Controls.MarkdownView.ArtifactRequested -= ShowArtifact;
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ShellViewModel.Page) && vm.Page != Page.Chat) CloseArtifact(); };
+        // Інший чат (чи новий) — панель закривається. Список чатів теж повідомляє CurrentId, тож порівнюємо, чи чат справді інший.
+        string? artifactChat = vm.Chat.CurrentId;
+        vm.Chat.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(Chat.ChatViewModel.CurrentId)) return;
+            string? now = vm.Chat.CurrentId;
+            bool savedNewChat = artifactChat == null && now != null && vm.Chat.Messages.Count > 0;   // перше повідомлення щойно зберегло чат
+            if (now != artifactChat && !savedNewChat) CloseArtifact();
+            artifactChat = now;
+        };
 
         InstallShortcuts();
         SourceInitialized += (_, _) => RestorePlacement();
         Closing += (_, _) => SavePlacement();
         Closed += (_, _) => vm.Dispose();
-        SizeChanged += (_, _) => AdaptToWidth();
+        SizeChanged += (_, _) => { AdaptToWidth(); SizeArtifact(); };
         Loaded += async (_, _) =>
         {
             if (App.ShotsDir is { } shots && App.SelfTest) await SelfTestAsync(shots);
@@ -57,6 +73,36 @@ public partial class MainWindow : AppWindow
         };
     }
 
+    // ── Артефакт ──
+
+    ArtifactPanel? artifact;
+
+    /// <summary>Показати код чи сторінку з відповіді в панелі праворуч (ширина — близько половини області чату).</summary>
+    public void ShowArtifact(string lang, string code)
+    {
+        if (artifact == null)
+        {
+            artifact = new ArtifactPanel();
+            artifact.CloseRequested += CloseArtifact;
+            ArtifactHost.Content = artifact;
+        }
+        artifact.Show(lang, code);
+        ArtifactHost.Visibility = Visibility.Visible;
+        SizeArtifact();
+    }
+
+    void SizeArtifact()
+    {
+        if (ArtifactHost.Visibility != Visibility.Visible) return;
+        double area = ActualWidth - (vm.SidebarOpen ? SidebarWidth : 0) - (vm.InspectorOpen ? InspectorWidth : 0);
+        ArtifactHost.Width = Math.Clamp(area * 0.5, 320, 900);
+    }
+
+    void CloseArtifact()
+    {
+        ArtifactHost.Visibility = Visibility.Collapsed;
+    }
+
     // ── Сторінки розділів ──
 
     readonly EmptyPage emptyPage = new();
@@ -64,6 +110,9 @@ public partial class MainWindow : AppWindow
     ModelsPage? modelsPage;
     ChatPage? chatPage;
     KnowledgePage? knowledgePage;
+    ProjectsPage? projectsPage;
+    ChatsPage? chatsPage;
+    ArtifactsPage? artifactsPage;
     ComparePage? comparePage;
     DevicesPage? devicesPage;
     CodePage? codePage;
@@ -84,9 +133,12 @@ public partial class MainWindow : AppWindow
             Page.Settings => settingsPage ??= new SettingsPage(),
             Page.Models => modelsPage ??= new ModelsPage { DataContext = vm.Models },
             Page.Knowledge => knowledgePage ??= new KnowledgePage(vm),
+            Page.Projects => projectsPage ??= new ProjectsPage(vm),
+            Page.Chats => chatsPage ??= new ChatsPage(vm),
+            Page.Artifacts => artifactsPage ??= new ArtifactsPage(vm, ShowArtifact),
             Page.Compare => comparePage ??= new ComparePage(vm),
             Page.Devices => devicesPage ??= new DevicesPage(vm),
-            Page.Code when vm.ProjectFolder != null => codePage ??= new CodePage(vm),
+            Page.Code => codePage ??= new CodePage(vm),
             _ => emptyPage,
         };
         if (!ReferenceEquals(PageHost.Content, view)) PageHost.Content = view;
@@ -107,6 +159,87 @@ public partial class MainWindow : AppWindow
     void OnPinChat(object sender, RoutedEventArgs e)
     {
         if (ChatIdOf(sender) is { } id) vm.Chat.TogglePin(id);
+    }
+
+    /// <summary>«Додати в проєкт»: список проєктів, позначено поточний.</summary>
+    void OnProjectMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.MenuItem menu || menu.Tag is not string id) return;
+        if (!ReferenceEquals(e.OriginalSource, menu)) return;
+        FillProjectMenu(menu, id);
+    }
+
+    void FillProjectMenu(System.Windows.Controls.MenuItem menu, string id)
+    {
+        string? currentProject = ChatStore.All().FirstOrDefault(c => c.Id == id)?.Project;
+        menu.Items.Clear();
+        var projects = ProjectStore.All();
+        foreach (var p in projects)
+        {
+            var item = new System.Windows.Controls.MenuItem { Header = p.Name, IsChecked = p.Id == currentProject };
+            string pid = p.Id;
+            item.Click += (_, _) => vm.Chat.SetProject(id, pid);
+            menu.Items.Add(item);
+        }
+        if (projects.Count > 0) menu.Items.Add(new System.Windows.Controls.Separator());
+        var create = new System.Windows.Controls.MenuItem { Header = "Новий проєкт…" };
+        Ui.SetIcon(create, "Plus");
+        create.Click += async (_, _) =>
+        {
+            if (await InputSheet.AskAsync(this, "Новий проєкт", "Назва проєкту — наприклад «Курсова» чи «Мій сайт».", "", "Створити") is { Length: > 0 } name)
+            {
+                var p = new Project { Name = name.Trim() };
+                ProjectStore.Save(p);
+                vm.Chat.SetProject(id, p.Id);
+            }
+        };
+        menu.Items.Add(create);
+        if (currentProject != null)
+        {
+            var none = new System.Windows.Controls.MenuItem { Header = "Вийняти з проєкту" };
+            none.Click += (_, _) => vm.Chat.SetProject(id, null);
+            menu.Items.Add(none);
+        }
+    }
+
+    /// <summary>Меню назви чату вгорі — ті самі дії, що й правою кнопкою на чаті в бічному меню.</summary>
+    void OnTitleMenu(object sender, RoutedEventArgs e)
+    {
+        if (!vm.IsChatPage || vm.Chat.CurrentId is not { } id)
+        {
+            if (vm.IsChatPage) vm.ShowNotice("Чат з'явиться в історії після першого повідомлення.");
+            return;
+        }
+        bool pinned = ChatStore.All().FirstOrDefault(c => c.Id == id)?.Pinned == true;
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = TitleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        System.Windows.Controls.MenuItem Item(string header, string icon, RoutedEventHandler click)
+        {
+            var m = new System.Windows.Controls.MenuItem { Header = header, Tag = id };
+            Ui.SetIcon(m, icon);
+            m.Click += click;
+            menu.Items.Add(m);
+            return m;
+        }
+        Item(pinned ? "Прибрати з обраних" : "Додати в обрані", "Star", OnPinChat);
+        Item("Перейменувати…", "Pencil", OnRenameChat);
+        var project = new System.Windows.Controls.MenuItem { Header = "Додати в проєкт", Tag = id };
+        Ui.SetIcon(project, "FolderOpen");
+        FillProjectMenu(project, id);
+        menu.Items.Add(project);
+        var save = new System.Windows.Controls.MenuItem { Header = "Зберегти як" };
+        Ui.SetIcon(save, "Share");
+        foreach (var (label, format) in new[] { ("Markdown (.md)", "md"), ("PDF", "pdf"), ("Word (.docx)", "docx") })
+        {
+            var f = new System.Windows.Controls.MenuItem { Header = label };
+            string fmt = format;
+            f.Click += (_, _) => _ = ExportAsync(id, fmt);
+            save.Items.Add(f);
+        }
+        menu.Items.Add(save);
+        menu.Items.Add(new System.Windows.Controls.Separator());
+        var del = Item("Видалити…", "Trash2", OnDeleteChat);
+        del.SetResourceReference(StyleProperty, "MenuItem.Destructive");
+        menu.IsOpen = true;
     }
 
     // ── Папки й мітки ──
@@ -324,21 +457,43 @@ public partial class MainWindow : AppWindow
         if (vm.InspectorOpen && content < MinContent) vm.InspectorOpen = false;
     }
 
-    // ── Меню теми й Ollama ──
+    // ── Меню профілю (як у Claude): налаштування, інструменти, тема ──
 
-    void OnThemeMenu(object sender, RoutedEventArgs e)
+    void OnProfileMenu(object sender, RoutedEventArgs e)
     {
         var mode = SettingsStore.Current.Theme;
         ThemeAuto.IsChecked = mode == ThemeMode.Auto;
         ThemeLight.IsChecked = mode == ThemeMode.Light;
         ThemeDark.IsChecked = mode == ThemeMode.Dark;
-        OpenMenu(ThemeButton);
+        if (ProfileButton.ContextMenu is not { } menu) return;
+        menu.DataContext = vm;
+        menu.PlacementTarget = ProfileButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        menu.MinWidth = ProfileButton.ActualWidth;
+        menu.IsOpen = true;
     }
 
     void OnThemePicked(object sender, RoutedEventArgs e)
     {
         if (sender is MenuItem { Tag: ThemeMode mode }) vm.SetThemeCommand.Execute(mode);
     }
+
+    // ── Сесії «Коду» в бічному меню ──
+
+    void OnRevealSession(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is string folder && System.IO.Directory.Exists(folder)) OpenForge.App.Launcher.Open(folder);
+    }
+
+    async void OnDeleteSession(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not string id) return;
+        if (!await ConfirmSheet.AskAsync(this, "Видалити сесію?",
+                "Стрічка кроків і пам'ять цієї сесії зникнуть. Файли в папці проєкту залишаться.", "Видалити", destructive: true)) return;
+        vm.DeleteCodeSessionCommand.Execute(id);
+    }
+
+    // ── Меню Ollama (тема — у «Налаштуваннях» і в меню профілю) ──
 
     void OnOllamaMenu(object sender, RoutedEventArgs e) => OpenMenu(OllamaButton);
 
@@ -369,8 +524,9 @@ public partial class MainWindow : AppWindow
         Bind(Key.D2, ModifierKeys.Control, () => vm.ModeIndex = 1);
         Bind(Key.F, ModifierKeys.Control, () =>
         {
-            if (!vm.SidebarOpen) vm.SidebarOpen = true;
-            SearchBox.Focus();
+            // Пошук у чатах — на сторінці «Чати», як у Claude.
+            vm.Page = Page.Chats;
+            chatsPage?.FocusSearch();
         });
     }
 

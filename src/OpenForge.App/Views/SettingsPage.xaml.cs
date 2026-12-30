@@ -58,6 +58,18 @@ public partial class SettingsPage : UserControl
             "Якщо вікно згорнуте чи ти в іншій програмі — Windows покаже сповіщення, коли модель відповіла чи агент закінчив роботу.",
             null, notify)));
 
+        // Профіль, як у Claude: як звертатися в привітанні й унизу бічного меню.
+        var nameBox = new TextBox { Width = 220, Text = SettingsStore.Current.DisplayName ?? "", VerticalAlignment = VerticalAlignment.Center };
+        Field.SetPlaceholder(nameBox, ShellViewModel.DisplayName());
+        nameBox.TextChanged += (_, _) =>
+        {
+            SettingsStore.Update(x => x.DisplayName = nameBox.Text.Trim().Length > 0 ? nameBox.Text.Trim() : null);
+            Vm?.RefreshUserName();
+        };
+        LookSection.Children.Insert(0, Kit.Card(Kit.Row("Як до тебе звертатися",
+            "Ім'я для привітання на новому чаті й унизу бічного меню.", null, nameBox)));
+        LookSection.Children.Insert(0, Gap(Kit.Section("Профіль", Tone.Accent, "Star")));
+
         BuildModel();
         BuildMemory();
         BuildAbout();

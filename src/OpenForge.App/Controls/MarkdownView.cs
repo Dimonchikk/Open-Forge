@@ -216,6 +216,9 @@ public sealed partial class MarkdownView : RichTextBox
         foreach (var b in FlushList()) yield return b;
     }
 
+    /// <summary>Хтось (головне вікно) показує артефакти в панелі: мова блоку й код.</summary>
+    public static event Action<string, string>? ArtifactRequested;
+
     Block CodeBlock(string lang, string code)
     {
         var copy = new Button
@@ -242,30 +245,31 @@ public sealed partial class MarkdownView : RichTextBox
         var header = new DockPanel { Margin = new Thickness(12, 4, 6, 0) };
         header.Children.Add(copy);
 
-        // Сторінку HTML (чи картинку SVG) можна одразу відкрити в браузері.
-        string l = lang.Trim().ToLowerInvariant();
-        bool page = l is "html" or "htm" or "svg" || (l.Length == 0 && code.TrimStart().StartsWith("<!doctype html", StringComparison.OrdinalIgnoreCase));
-        if (page)
+        // Як у Claude: код, сторінку HTML чи картинку SVG можна відкрити артефактом у панелі праворуч
+        // (для HTML і SVG там є живий перегляд). Якщо панелі немає — HTML/SVG відкриваються в браузері.
+        bool page = Views.ArtifactPanel.IsPage(lang, code);
+        if (page || ArtifactRequested != null)
         {
             var view = new Button
             {
-                Content = "Переглянути",
+                Content = page ? "Переглянути" : "Відкрити",
                 FontSize = 12,
                 MinHeight = 24,
                 Cursor = Cursors.Hand,
                 Style = (Style)FindResource("Button.Ghost"),
-                ToolTip = "Відкрити як сторінку в браузері",
+                ToolTip = page ? "Відкрити сторінку в панелі праворуч" : "Відкрити код у панелі праворуч",
             };
-            Ui.SetIcon(view, "Eye");
+            Ui.SetIcon(view, page ? "Eye" : "PanelRight");
             Ui.SetIconSize(view, 13);
             view.SetResourceReference(ForegroundProperty, "Brush.TextSecondary");
             view.Click += (_, _) =>
             {
+                if (ArtifactRequested != null) { ArtifactRequested(lang, code); return; }
                 try
                 {
                     string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "OpenForge-preview");
                     System.IO.Directory.CreateDirectory(dir);
-                    string file = System.IO.Path.Combine(dir, $"сторінка-{DateTime.Now:HHmmss}.{(l == "svg" ? "svg" : "html")}");
+                    string file = System.IO.Path.Combine(dir, $"сторінка-{DateTime.Now:HHmmss}.{(lang.Trim().ToLowerInvariant() == "svg" ? "svg" : "html")}");
                     System.IO.File.WriteAllText(file, code, new UTF8Encoding(true));
                     Launcher.Open(file);
                 }

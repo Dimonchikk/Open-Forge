@@ -23,6 +23,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         sidebarOpen = !SettingsStore.Current.SidebarCollapsed;
         RefreshProjects();
+        RefreshCodeSessions();
+        codeSession = (ProjectFolder != null ? Core.Agent.AgentSessions.LatestFor(ProjectFolder) : null)
+                      ?? Core.Agent.AgentSessions.Create(ProjectFolder ?? "");
+        Core.Agent.AgentSessions.Changed += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(RefreshCodeSessions);
         Models.InstallOllamaRequested += () => InstallOllamaRequested?.Invoke();
         Models.Notify += (text, isError) =>
         {
@@ -43,7 +47,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Chat.OpenCatalogRequested += () => Page = Page.Models;
         Chat.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(global::OpenForge.App.Chat.ChatViewModel.Title)) OnPropertyChanged(nameof(ToolbarTitle));
+            if (e.PropertyName is nameof(global::OpenForge.App.Chat.ChatViewModel.Title) or nameof(global::OpenForge.App.Chat.ChatViewModel.ProjectName))
+                OnPropertyChanged(nameof(ToolbarTitle));
             if (e.PropertyName == nameof(global::OpenForge.App.Chat.ChatViewModel.Busy)) RefreshMemory();
         };
         CompactRequested += () => _ = Chat.CompactConversationCommand.ExecuteAsync(null);
@@ -76,7 +81,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     partial void OnModeChanged(AppMode value)
     {
         // Перемикання режиму веде на його головний розділ, якщо зараз відкрито розділ іншого режиму.
-        if (value == AppMode.Code && Page is Page.Chat or Page.Compare or Page.Prompts or Page.Knowledge) Page = Page.Code;
+        if (value == AppMode.Code && Page is Page.Chat or Page.Chats or Page.Artifacts or Page.Projects or Page.Compare or Page.Prompts or Page.Knowledge) Page = Page.Code;
         if (value == AppMode.Chat && Page == Page.Code) Page = Page.Chat;
         OnPropertyChanged(nameof(IsCodeMode));
         OnPropertyChanged(nameof(ModeIndex));
@@ -86,7 +91,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     partial void OnPageChanged(Page value)
     {
         if (value == Page.Code && Mode != AppMode.Code) Mode = AppMode.Code;
-        if (value is Page.Chat or Page.Compare or Page.Prompts or Page.Knowledge && Mode != AppMode.Chat) Mode = AppMode.Chat;
+        if (value is Page.Chat or Page.Chats or Page.Artifacts or Page.Projects or Page.Compare or Page.Prompts or Page.Knowledge && Mode != AppMode.Chat) Mode = AppMode.Chat;
         OnPropertyChanged(nameof(Info));
         OnPropertyChanged(nameof(HasPageAction));
         OnPropertyChanged(nameof(ToolbarTitle));
@@ -95,15 +100,42 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public bool IsChatPage => Page == Page.Chat;
 
+    /// <summary>Показати повідомлення про помилку вгорі вікна.</summary>
+    public void ShowError(string text) => Error = text;
+
     /// <summary>Заголовок на панелі інструментів: у чаті — назва розмови, інакше — назва розділу.</summary>
     public string ToolbarTitle
     {
         // Розділи з власним великим заголовком не дублюють його на панелі інструментів.
-        get => Page == Page.Chat ? Chat.Title : Page == Page.Code && ProjectFolder == null ? Info.Title : "";
+        // Чат у проєкті — «Проєкт / Назва чату», як у Claude.
+        get => Page == Page.Chat ? (Chat.ProjectName is { } project ? project + "  /  " + Chat.Title : Chat.Title)
+             : Page == Page.Code ? (CodeSession is { } s && s.Feed.Count > 0 ? s.Title : "")
+             : "";
+    }
+
+    /// <summary>Ім'я користувача Windows для рядка профілю внизу бічного меню (як у Claude).</summary>
+    public string UserName => DisplayName();
+
+    /// <summary>Перша літера імені — у кружечку профілю.</summary>
+    public string UserInitial => UserName[..1].ToUpper();
+
+    /// <summary>Ім'я з налаштувань («Як до тебе звертатися»), інакше — ім'я користувача Windows з великої літери.</summary>
+    public static string DisplayName()
+    {
+        string? n = SettingsStore.Current.DisplayName?.Trim();
+        if (string.IsNullOrEmpty(n)) n = Environment.UserName;
+        return string.IsNullOrEmpty(n) ? "Користувач" : char.ToUpper(n[0]) + n[1..];
+    }
+
+    /// <summary>Ім'я змінили в налаштуваннях — оновити профіль і привітання.</summary>
+    public void RefreshUserName()
+    {
+        OnPropertyChanged(nameof(UserName));
+        OnPropertyChanged(nameof(UserInitial));
     }
 
     /// <summary>Підпис головної кнопки бічного меню.</summary>
-    public string NewItemLabel => IsCodeMode ? "Новий проєкт" : "Новий чат";
+    public string NewItemLabel => IsCodeMode ? "Нова сесія" : "Новий чат";
 
     [RelayCommand]
     void Navigate(Page target) => Page = target;
@@ -111,8 +143,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [RelayCommand]
     void NewItem()
     {
-        // «Новий проєкт»: обрати папку (раніше кнопка лише перемикала розділ і нічого не відбувалось).
-        if (IsCodeMode) PickProject();
+        // У «Коді» — нова сесія, як «New session» у Claude Code (папку можна змінити в полі вводу).
+        if (IsCodeMode) NewCodeSession();
         else Chat.NewChat();
         NewItemDone?.Invoke();
     }
@@ -211,6 +243,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             if (st.RecentProjects.Count > 12) st.RecentProjects.RemoveRange(12, st.RecentProjects.Count - 12);
         });
         RefreshProjects();
+        if (rememberingFolder) return;
+        // Папку обрали ззовні (діалог, «Знайти папку»): відкрити останню сесію цієї папки або нову.
+        if (CodeSession == null || !Core.Agent.AgentSessions.SameFolder(CodeSession.Folder, value))
+        {
+            CodeSession = Core.Agent.AgentSessions.LatestFor(value) ?? Core.Agent.AgentSessions.Create(value);
+            OnPropertyChanged(nameof(CodeSessionId));
+        }
         Page = Page.Code;
     }
 
@@ -233,6 +272,99 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         SettingsStore.Update(st => st.RecentProjects.RemoveAll(p => string.Equals(p, folder, StringComparison.OrdinalIgnoreCase)));
         RefreshProjects();
     }
+
+    // ── Сесії агента (як у Claude Code): кілька сесій, у кожної — своя папка ──
+
+    /// <summary>Відкрита сесія «Коду». Порожня сесія (без завдань) ще не збережена на диск.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolbarTitle))]
+    Core.Agent.AgentSessionData? codeSession;
+
+    /// <summary>Збережені сесії для бічного меню.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<Core.Agent.AgentSessionSummary> CodeSessions { get; } = [];
+
+    public bool HasCodeSessions => CodeSessions.Count > 0;
+
+    /// <summary>Id відкритої сесії — для підсвічування в бічному меню.</summary>
+    public string? CodeSessionId
+    {
+        get => CodeSession?.Id;
+        set
+        {
+            if (value == null || value == CodeSession?.Id) return;
+            OpenCodeSession(value);
+        }
+    }
+
+    public void RefreshCodeSessions()
+    {
+        var all = Core.Agent.AgentSessions.All();
+        if (all.Select(s => (s.Id, s.Title, s.FolderName)).SequenceEqual(CodeSessions.Select(s => (s.Id, s.Title, s.FolderName))))
+            return;
+        CodeSessions.Clear();
+        foreach (var s in all) CodeSessions.Add(s);
+        OnPropertyChanged(nameof(HasCodeSessions));
+        OnPropertyChanged(nameof(CodeSessionId));
+    }
+
+    /// <summary>Відкрити збережену сесію (її папку, стрічку й пам'ять).</summary>
+    [RelayCommand]
+    public void OpenCodeSession(string id)
+    {
+        if (Core.Agent.AgentSessions.Load(id) is not { } data)
+        {
+            Error = "Цю сесію не вдалося відкрити — файл зник або пошкоджений.";
+            RefreshCodeSessions();
+            return;
+        }
+        if (data.Folder.Length > 0 && !Directory.Exists(data.Folder))
+            Error = "Папку цієї сесії («" + data.Folder + "») не знайдено — агент не зможе в ній працювати.";
+        CodeSession = data;
+        if (data.Folder.Length > 0 && Directory.Exists(data.Folder)) RememberFolder(data.Folder);
+        OnPropertyChanged(nameof(CodeSessionId));
+        Page = Page.Code;
+    }
+
+    /// <summary>Нова сесія — як «New session» у Claude Code: порожнє поле, папка — остання (її можна змінити в полі).</summary>
+    [RelayCommand]
+    public void NewCodeSession()
+    {
+        CodeSession = Core.Agent.AgentSessions.Create(ProjectFolder ?? "");
+        OnPropertyChanged(nameof(CodeSessionId));
+        Page = Page.Code;
+    }
+
+    /// <summary>Сесія в іншій папці: порожня сесія просто міняє папку, а сесія з історією — починається нова.</summary>
+    public void SetCodeFolder(string folder)
+    {
+        RememberFolder(folder);
+        if (CodeSession is { } s && s.Feed.Count == 0)
+        {
+            s.Folder = folder;
+            OnPropertyChanged(nameof(CodeSession));
+            OnPropertyChanged(nameof(ToolbarTitle));
+        }
+        else CodeSession = Core.Agent.AgentSessions.Create(folder);
+        OnPropertyChanged(nameof(CodeSessionId));
+    }
+
+    [RelayCommand]
+    void DeleteCodeSession(string id)
+    {
+        Core.Agent.AgentSessions.Delete(id);
+        if (CodeSession?.Id == id) NewCodeSession();
+        RefreshCodeSessions();
+    }
+
+    /// <summary>Записати папку як останню (без перемикання сесії).</summary>
+    void RememberFolder(string folder)
+    {
+        rememberingFolder = true;
+        try { ProjectFolder = folder; }
+        finally { rememberingFolder = false; }
+    }
+
+    bool rememberingFolder;
 
     // ── Права панель у режимі «Код»: кроки агента й створені файли ──
 

@@ -7,6 +7,9 @@ public enum AppMode { Chat, Code }
 public enum Page
 {
     Chat,
+    Chats,
+    Projects,
+    Artifacts,
     Code,
     Compare,
     Prompts,
@@ -25,6 +28,12 @@ public static class Pages
     {
         [Page.Chat] = new(Page.Chat, "Чат", "MessageSquare", "Accent",
             "Про що поговоримо?", "Пиши питання, вставляй фото чи файли — модель працює на твоєму ПК, без інтернету.", "Новий чат"),
+        [Page.Chats] = new(Page.Chats, "Чати", "MessageSquare", "Accent",
+            "Чати", "Уся історія розмов з пошуком.", "Новий чат"),
+        [Page.Artifacts] = new(Page.Artifacts, "Артефакти", "Shapes", "Accent",
+            "Артефакти", "Сторінки, картинки й код з відповідей моделі.", null),
+        [Page.Projects] = new(Page.Projects, "Проєкти", "FolderOpen", "Accent",
+            "Проєкти", "Чати зі спільною інструкцією й файлами.", "Новий проєкт"),
         [Page.Code] = new(Page.Code, "Код", "SquareTerminal", "Teal",
             "Обери папку проєкту", "Агент читатиме й створюватиме файли в ній, запускатиме команди й перевірятиме результат — як людина.", "Обрати папку"),
         [Page.Compare] = new(Page.Compare, "Порівняння", "Columns3", "Purple",

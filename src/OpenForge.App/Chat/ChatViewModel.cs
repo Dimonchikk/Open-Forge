@@ -130,6 +130,18 @@ public sealed partial class ChatViewModel : ObservableObject
         if (Folders.FirstOrDefault(f => string.Equals(f.Name, folder, StringComparison.CurrentCultureIgnoreCase)) is { } open) open.IsExpanded = true;
     }
 
+    /// <summary>«Додати в проєкт» (як у Claude): інструкція й файли проєкту діятимуть у цьому чаті.</summary>
+    public void SetProject(string id, string? project)
+    {
+        if (conversation?.Id == id)
+        {
+            conversation.Project = project;
+            ChatStore.Save(conversation, touch: false);
+            OnPropertyChanged(nameof(ProjectName));
+        }
+        else ChatStore.SetProject(id, project);
+    }
+
     public void SetColor(string id, string? color)
     {
         if (conversation?.Id == id)
@@ -175,17 +187,33 @@ public sealed partial class ChatViewModel : ObservableObject
 
     public string Title => conversation?.Title ?? "Новий чат";
 
+    /// <summary>Проєкт для нового чату, ще не збереженого (після «Новий чат у проєкті»).</summary>
+    string? pendingProject;
+
+    /// <summary>Назва проєкту відкритого чату (null — без проєкту).</summary>
+    public string? ProjectName => ProjectStore.Get(conversation?.Project ?? pendingProject)?.Name;
+
+    /// <summary>Новий чат усередині проєкту: інструкція й файли проєкту підуть у модель.</summary>
+    public void NewChatInProject(string projectId)
+    {
+        NewChat();
+        pendingProject = projectId;
+        OnPropertyChanged(nameof(ProjectName));
+    }
+
     [RelayCommand]
     public void NewChat()
     {
         if (Busy) Stop();
         Speech.Stop();
+        pendingProject = null;
         conversation = null;
         Messages.Clear();
         Input = "";
         Attachments.Clear();
         OnPropertyChanged(nameof(CurrentId));
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(ProjectName));
         UpdateMemory(0, 0);
         ShowRequested?.Invoke();
     }
@@ -200,12 +228,14 @@ public sealed partial class ChatViewModel : ObservableObject
             RefreshList();
             return;
         }
+        pendingProject = null;
         conversation = c;
         Messages.Clear();
         foreach (var m in c.Messages) Messages.Add(new MessageItem(m));
         if (c.Model != null && Models.Contains(c.Model)) Model = c.Model;
         OnPropertyChanged(nameof(CurrentId));
         OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(ProjectName));
         EstimateMemory();
         ShowRequested?.Invoke();
     }
@@ -336,7 +366,7 @@ public sealed partial class ChatViewModel : ObservableObject
             return;
         }
 
-        conversation ??= new Conversation { Model = Model };
+        conversation ??= new Conversation { Model = Model, Project = pendingProject };
         var user = new StoredMessage
         {
             Role = "user",
@@ -421,7 +451,17 @@ public sealed partial class ChatViewModel : ObservableObject
                     Status = "";
                 }
                 dirty = true;
-                if (chunk.Done)
+                if (chunk.Looped)
+                {
+                    // Модель зациклилась — прибрати повтори й чесно сказати про це.
+                    string cleaned = RepetitionGuard.TrimLoop(content.ToString());
+                    content.Clear().Append(cleaned);
+                    string cleanedThinking = RepetitionGuard.TrimLoop(thinking.ToString());
+                    thinking.Clear().Append(cleanedThinking);
+                    item.Error = "Модель почала повторювати одне й те саме — відповідь зупинено. Натисни «Відповісти ще раз» або обери сильнішу модель.";
+                    item.Stats = $"{model} · зупинено через повтори";
+                }
+                if (chunk.Done && !chunk.Looped)
                 {
                     promptTokens = chunk.PromptTokens;
                     answerTokens = chunk.AnswerTokens;
@@ -501,6 +541,9 @@ public sealed partial class ChatViewModel : ObservableObject
         system.Append(Library.SystemAddon(settings.SkillProposals));
         if (Model != null) system.Append(Preset(settings.ModelPresets.GetValueOrDefault(Model, "default")).Instruction);
         system.Append("\n\nСьогодні ").Append(DateTime.Now.ToString("d MMMM yyyy, dddd", new System.Globalization.CultureInfo("uk-UA"))).Append('.');
+        // Проєкт (як у Claude): його інструкція й файли — у кожному чаті проєкту. Файлам — до ~40 % пам'яті моделі.
+        if (ProjectStore.Get(conversation?.Project ?? pendingProject) is { } project)
+            system.Append(ProjectStore.SystemText(project, (int)(settings.ContextSize * 0.4 * 3)));
 
         var sources = new List<string>();
         int fileTokens = 0;
@@ -752,7 +795,12 @@ public sealed partial class ChatViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanCompact))]
     public async Task CompactConversationAsync()
     {
-        if (conversation == null || Model == null || conversation.Messages.Count <= 4) return;
+        if (conversation == null || Model == null) return;
+        if (conversation.Messages.Count <= 4)
+        {
+            Notify?.Invoke("Розмова ще коротка — стискати нічого. Останні 4 повідомлення завжди лишаються як є.", false);
+            return;
+        }
         var old = conversation.Messages.Take(conversation.Messages.Count - 4).ToList();
         var transcript = new StringBuilder();
         foreach (var m in old)
@@ -817,8 +865,12 @@ public sealed partial class ChatViewModel : ObservableObject
     /// <summary>Набір для поточної моделі: запам'ятовується окремо для кожної.</summary>
     [ObservableProperty] ThinkOption? presetChoice;
 
+    /// <summary>Назва стилю біля кнопки «Стиль» (для звичайного — порожньо, як у Claude).</summary>
+    public string StyleLabel => PresetChoice is { Key: not "default" } p ? p.Label : "";
+
     partial void OnPresetChoiceChanged(ThinkOption? value)
     {
+        OnPropertyChanged(nameof(StyleLabel));
         if (value == null || Model == null || fillingPreset) return;
         string model = Model;
         SettingsStore.Update(s =>

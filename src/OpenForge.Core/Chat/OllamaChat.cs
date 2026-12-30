@@ -53,7 +53,11 @@ public sealed record ToolCall(string Name, JsonObject Arguments)
 
 /// <summary>Шматочок відповіді. Done=true — останній, з лічильниками.</summary>
 public sealed record ChatChunk(string? Content, string? Thinking, IReadOnlyList<ToolCall>? ToolCalls, bool Done,
-    int PromptTokens = 0, int AnswerTokens = 0, double TokensPerSecond = 0);
+    int PromptTokens = 0, int AnswerTokens = 0, double TokensPerSecond = 0)
+{
+    /// <summary>Модель зациклилась (повторювала одне й те саме) — відповідь зупинено. Текст варто обрізати RepetitionGuard.TrimLoop.</summary>
+    public bool Looped { get; init; }
+}
 
 /// <summary>Параметри відповіді.</summary>
 public sealed record ChatOptions
@@ -126,6 +130,10 @@ public static class OllamaChat
 
             await using var stream = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
             using var reader = new StreamReader(stream, Encoding.UTF8);
+            // Захист від зациклення: раз на ~200 нових символів перевіряємо, чи модель не повторює одне й те саме.
+            var said = new StringBuilder();
+            var thought = new StringBuilder();
+            int checkedSaid = 0, checkedThought = 0;
             while (await reader.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
             {
                 if (line.Length == 0) continue;
@@ -155,6 +163,28 @@ public static class OllamaChat
                         };
                         calls.Add(new ToolCall(name, args));
                     }
+                }
+
+                if (content is { Length: > 0 }) said.Append(content);
+                if (thinking is { Length: > 0 }) thought.Append(thinking);
+                bool looped = false;
+                if (said.Length - checkedSaid >= 200)
+                {
+                    checkedSaid = said.Length;
+                    looped = RepetitionGuard.IsLooping(said.ToString());
+                }
+                if (!looped && thought.Length - checkedThought >= 200)
+                {
+                    checkedThought = thought.Length;
+                    looped = RepetitionGuard.IsLooping(thought.ToString());
+                }
+                if (looped)
+                {
+                    // Віддати останній шматочок і зупинити: закрите з'єднання зупиняє й саму генерацію в Ollama.
+                    if (!string.IsNullOrEmpty(content) || !string.IsNullOrEmpty(thinking))
+                        yield return new ChatChunk(content, thinking, null, false);
+                    yield return new ChatChunk(null, null, null, true) { Looped = true };
+                    yield break;
                 }
 
                 bool done = d["done"]?.GetValue<bool>() == true;

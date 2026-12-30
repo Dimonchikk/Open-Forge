@@ -95,6 +95,9 @@ public sealed partial class AgentRunner
     public Func<string, string, Task<bool>> Confirm { get; set; } = (_, _) => Task.FromResult(false);
 
     // Події йдуть з фонового потоку — інтерфейс сам переносить їх у свій.
+    /// <summary>Текст поточної відповіді замінено цілком (після обрізання повторів).</summary>
+    public event Action<string>? TextReset;
+
     public event Action<string>? TextReceived;
     public event Action<bool>? ThinkingChanged;
     public event Action<AgentStep>? StepStarted;
@@ -497,12 +500,13 @@ public sealed partial class AgentRunner
         messages.Add(new ChatTurn("user", ContinueTask(task)) { Images = images is { Count: > 0 } ? images : null });
         history.Add(new ChatTurn("user", task));
 
+        int loops = 0;
         for (int step = 0; step < MaxSteps; step++)
         {
             ct.ThrowIfCancellationRequested();
             var content = new StringBuilder();
             var calls = new List<ToolCall>();
-            bool thinking = false;
+            bool thinking = false, looped = false;
             await foreach (var chunk in OllamaChat.StreamAsync(Model, messages, options, Tools, ct).ConfigureAwait(false))
             {
                 if (chunk.Thinking is { Length: > 0 } && !thinking)
@@ -517,11 +521,37 @@ public sealed partial class AgentRunner
                     TextReceived?.Invoke(text);
                 }
                 if (chunk.ToolCalls is { Count: > 0 } tc) calls.AddRange(tc);
+                if (chunk.Looped)
+                {
+                    // Модель зациклилась: обрізати повтори в тексті й на екрані.
+                    string cleaned = RepetitionGuard.TrimLoop(content.ToString());
+                    content.Clear().Append(cleaned);
+                    TextReset?.Invoke(cleaned);
+                    looped = true;
+                    loops++;
+                    Notice?.Invoke(loops >= 2
+                        ? "Модель знову почала повторюватися — агента зупинено. Спробуй модель для коду (наприклад, Qwen 2.5 Coder 7B)."
+                        : "Модель почала повторювати одне й те саме — зупинив її і прошу продовжити по суті.");
+                }
             }
             if (thinking) ThinkingChanged?.Invoke(false);
+            if (loops >= 2)
+            {
+                history.Add(new ChatTurn("assistant", StripThink(content.ToString()).Trim() is { Length: > 0 } t ? t : "(зупинено)"));
+                TrimHistory();
+                return;
+            }
 
             string said = StripThink(content.ToString()).Trim();
             messages.Add(new ChatTurn("assistant", said) { ToolCalls = calls.Count > 0 ? calls : null });
+
+            if (looped && calls.Count == 0)
+            {
+                // Після зациклення — одна спроба повернути модель до справи.
+                messages.Add(new ChatTurn("user", "Ти почав повторювати один і той самий текст. Не повторюйся. " +
+                    "Зроби наступний конкретний крок інструментом або коротко підсумуй, що вже зроблено."));
+                continue;
+            }
 
             if (calls.Count == 0)
             {

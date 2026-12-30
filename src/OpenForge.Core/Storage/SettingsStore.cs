@@ -12,6 +12,9 @@ public sealed class AppSettings
 {
     public ThemeMode Theme { get; set; } = ThemeMode.Auto;
 
+    /// <summary>Як звертатися до користувача (привітання, профіль). Порожньо — ім'я користувача Windows.</summary>
+    public string? DisplayName { get; set; }
+
     /// <summary>Ширина бічного меню (px) і чи воно згорнуте.</summary>
     public double SidebarWidth { get; set; } = 260;
     public bool SidebarCollapsed { get; set; }

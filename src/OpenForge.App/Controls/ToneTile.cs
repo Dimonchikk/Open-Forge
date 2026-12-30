@@ -1,4 +1,4 @@
-// Open Forge — кольоровий заокруглений квадрат з білою іконкою, як у «Налаштуваннях системи» macOS.
+// Open Forge — заокруглений квадрат з іконкою. Як у Claude — стримано: ледь помітне тепле тло й іконка кольору тону.
 // <c:ToneTile Tone="Accent" Icon="MessageSquare" Size="28"/>
 using System.Windows;
 using System.Windows.Controls;
@@ -25,13 +25,13 @@ public sealed class ToneTile : Border
 
     public ToneTile()
     {
-        glyph.Foreground = Brushes.White;
         Child = glyph;
+        SetResourceReference(BackgroundProperty, "Brush.TrackBg");
         ApplyTone();
         ApplySize();
     }
 
-    void ApplyTone() => SetResourceReference(BackgroundProperty, "Brush." + Tone);
+    void ApplyTone() => glyph.SetResourceReference(Controls.Icon.ForegroundProperty, Tone == Tone.Neutral ? "Brush.TextSecondary" : "Brush." + Tone);
 
     void ApplySize()
     {

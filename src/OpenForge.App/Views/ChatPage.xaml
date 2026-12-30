@@ -67,8 +67,8 @@
                 <!-- ── Відповідь моделі ── -->
                 <StackPanel Visibility="{Binding IsAssistant, Converter={StaticResource Visible}}">
                     <!-- Міркування: згорнуті під кнопкою «Думав 12 с». -->
-                    <Button Style="{StaticResource Button.Plain}" HorizontalAlignment="Left" Margin="-6,0,0,4" Foreground="{DynamicResource Brush.Purple}"
-                            c:Ui.Icon="Sparkles" c:Ui.IconSize="14" Content="{Binding ThinkingLabel}"
+                    <Button Style="{StaticResource Button.Plain}" HorizontalAlignment="Left" Margin="-6,0,0,6" Foreground="{DynamicResource Brush.TextSecondary}"
+                            c:Ui.Icon="Clock" c:Ui.IconSize="14" Content="{Binding ThinkingLabel}"
                             Visibility="{Binding HasThinking, Converter={StaticResource Visible}}"
                             Command="{Binding DataContext.ToggleThinkingCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                     <Border BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="2,0,0,0" Padding="12,0,0,0" Margin="0,0,0,10">
@@ -220,8 +220,12 @@
         <!-- ── Стрічка повідомлень ── -->
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" ScrollChanged="OnScrollChanged"
                       Visibility="{Binding IsEmpty, Converter={StaticResource InvertVisible}}">
-            <ItemsControl x:Name="MessageList" ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource Message}"
-                          MaxWidth="780" Margin="28,24,28,12" Focusable="False" />
+            <StackPanel MaxWidth="780" Margin="28,24,28,12">
+                <ItemsControl x:Name="MessageList" ItemsSource="{Binding Messages}" ItemTemplate="{StaticResource Message}" Focusable="False" />
+                <!-- Як у Claude: нагадування під розмовою. -->
+                <TextBlock Text="Модель може помилятися. Перевіряй важливе." Style="{StaticResource Text.Caption}" FontWeight="Normal"
+                           HorizontalAlignment="Right" Margin="0,0,0,4" Foreground="{DynamicResource Brush.TextTertiary}" />
+            </StackPanel>
         </ScrollViewer>
 
         <!-- ── Порожній чат: привітання над полем вводу ── -->
@@ -250,10 +254,11 @@
 
             <!-- Підказки для початку — пігулки під полем, як у Claude -->
             <WrapPanel HorizontalAlignment="Center" Margin="0,2,0,0" Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}">
-                <Button Content="Поясни простими словами, що таке нейромережа" c:Ui.Icon="BookOpen" Click="OnSuggestion" Margin="4" />
-                <Button Content="Склади план тренувань на тиждень" c:Ui.Icon="Pencil" Click="OnSuggestion" Margin="4" />
-                <Button Content="Напиши функцію сортування на Python" c:Ui.Icon="FileCode" Click="OnSuggestion" Margin="4" />
-                <Button Content="Перевір текст на помилки" c:Ui.Icon="Check" Click="OnSuggestion" Margin="4" />
+                <Button Content="Писати" c:Ui.Icon="Pencil" Click="OnSuggestion" Margin="4" Tag="Допоможи написати " />
+                <Button Content="Навчатися" c:Ui.Icon="BookOpen" Click="OnSuggestion" Margin="4" Tag="Поясни простими словами, " />
+                <Button Content="Код" c:Ui.Icon="FileCode" Click="OnSuggestion" Margin="4" Tag="Напиши код, який " />
+                <Button Content="Життя" c:Ui.Icon="Sparkles" Click="OnSuggestion" Margin="4" Tag="Порадь, як " />
+                <Button Content="Перевірити текст" c:Ui.Icon="Check" Click="OnSuggestion" Margin="4" Tag="Перевір текст на помилки:&#10;" />
             </WrapPanel>
             <TextBlock Style="{StaticResource Text.Secondary}" TextAlignment="Center" FontSize="12" Margin="0,14,0,0"
                        Foreground="{DynamicResource Brush.TextTertiary}"
@@ -330,18 +335,31 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource ComboBox.Plain}" ItemsSource="{x:Static ch:ChatViewModel.PresetOptions}" SelectedItem="{Binding PresetChoice}"
-                              Margin="0,0,8,0" VerticalAlignment="Center" DisplayMemberPath="Label"
-                              ToolTip="Набір для цієї моделі (запам'ятовується): Точний — без вигадок, Творчий — більше ідей, Код — повний робочий код"
-                              Visibility="{Binding HasModel, Converter={StaticResource Visible}}" />
+
                     <ComboBox DockPanel.Dock="Right" Style="{StaticResource ComboBox.Plain}" ItemsSource="{Binding ThinkOptions}" SelectedItem="{Binding ThinkChoice}"
                               Margin="0,0,8,0" VerticalAlignment="Center" DisplayMemberPath="Label"
                               ToolTip="«Думати»: модель спершу міркує, потім відповідає — довше, але розумніше"
                               Visibility="{Binding ModelThinks, Converter={StaticResource Visible}}" />
+                    <!-- Ліворуч, як у Claude: «+» (файли, фото, шаблони) і «Стиль» відповіді. -->
                     <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Plus" ToolTip="Додати файл або фото (можна й перетягнути)"
-                                Command="{Binding AttachCommand}" />
-                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="FileText" ToolTip="Шаблони промтів («/»)" Click="OnPrompts" />
+                        <Button x:Name="PlusButton" Style="{StaticResource Button.Icon}" c:Ui.Icon="Plus" ToolTip="Додати файли, фото чи шаблон" Click="OnPlusMenu">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="Додати файли чи фото" c:Ui.Icon="Paperclip" Command="{Binding AttachCommand}" />
+                                    <MenuItem Header="Шаблони промтів" c:Ui.Icon="FileText" InputGestureText="/" Click="OnPrompts" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button x:Name="StyleButton" Style="{StaticResource Button.Ghost}" Click="OnStyleMenu" Padding="7,0,9,0" Margin="2,0,0,0"
+                                ToolTip="Стиль відповіді: звичайний, точний (без вигадок), творчий чи код (запам'ятовується для моделі)"
+                                Visibility="{Binding HasModel, Converter={StaticResource Visible}}">
+                            <StackPanel Orientation="Horizontal">
+                                <c:Icon Kind="Sliders" Size="16" Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding StyleLabel}" FontSize="12.5" Margin="6,0,0,0" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource Brush.TextOnAccentSoft}"
+                                           Visibility="{Binding StyleLabel, Converter={StaticResource TextVisible}}" />
+                            </StackPanel>
+                        </Button>
                         <TextBlock Text="{Binding Status}" Style="{StaticResource Text.Secondary}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>

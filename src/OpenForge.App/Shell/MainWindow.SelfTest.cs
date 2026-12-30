@@ -49,13 +49,16 @@ public partial class MainWindow
             }
             await Shot("chat-real", 1200);
             Log("Чатів у списку: " + vm.Chat.Recent.Count);
+            await ChatFeaturesTestAsync(Log, Shot);
+            await ProjectsTestAsync(Log, Shot);
+            await ArtifactTestAsync(Log, Shot);
 
             vm.Page = Page.Models;
             await Shot("models-installed", 3500);
             // ── Експорт розмови ──
             try
             {
-                var conv = Core.Chat.ChatStore.Open(vm.Chat.Recent[0].Id);
+                var conv = Core.Chat.ChatStore.All().Select(c => Core.Chat.ChatStore.Open(c.Id)).FirstOrDefault(c => c?.Messages.Any(m => m.Content.Contains("Python")) == true);
                 if (conv != null)
                 {
                     string md = Services.ChatExport.ToMarkdown(conv);
@@ -96,6 +99,8 @@ public partial class MainWindow
             }
             else Log("FAIL: сторінка «Код» не створилась");
             await Shot("agent-real", 1500);
+            await CodeSessionsTestAsync(Log, Shot, proj);
+            await PagesTestAsync(Log, Shot);
 
             ThemeService.SetMode(ThemeMode.Dark);
             vm.Mode = AppMode.Chat;

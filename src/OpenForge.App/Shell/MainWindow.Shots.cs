@@ -44,6 +44,53 @@ public partial class MainWindow
             },
         });
 
+        // Демо-проєкт для знімків «projects» і «project».
+        var demoProject = new Core.Chat.Project
+        {
+            Name = "Курсова з біології",
+            Description = "Пишу курсову про фотосинтез: план, джерела, чернетки розділів.",
+            Instructions = "Відповідай науковим, але простим стилем. Посилайся на файли проєкту.",
+            Files =
+            {
+                new() { Name = "план.md", Text = "1. Вступ\n2. Світлова фаза\n3. Темнова фаза", Chars = 40 },
+                new() { Name = "джерела.docx", Text = "Кемпбелл. Біологія.", Chars = 20 },
+            },
+        };
+        Core.Chat.ProjectStore.Save(demoProject);
+        Core.Chat.ProjectStore.Save(new Core.Chat.Project { Name = "Мій сайт", Description = "Портфоліо на HTML і CSS." });
+
+        // Демо-чати для «Чати», «Недавні» й «Артефакти».
+        string page = """
+            <!doctype html>
+            <html>
+            <head><title>Привітання</title></head>
+            <body style="font-family:Georgia;background:#faf9f5">
+            <h1>Привіт, світе!</h1>
+            <p>Сторінку зроблено в Open Forge.</p>
+            </body>
+            </html>
+            """;
+        var demoChat = new Core.Chat.Conversation
+        {
+            Title = "Сторінка-привітання",
+            Messages =
+            {
+                new() { Role = "user", Content = "Зроби просту сторінку-привітання" },
+                new() { Role = "assistant", Content = "Ось сторінка:\n\n```html\n" + page + "\n```", Model = "qwen2.5:1.5b" },
+            },
+        };
+        Core.Chat.ChatStore.Save(demoChat);
+        Core.Chat.ChatStore.Save(new Core.Chat.Conversation
+        {
+            Title = "План тренувань на тиждень", Pinned = true,
+            Messages = { new() { Role = "user", Content = "Склади план тренувань" }, new() { Role = "assistant", Content = "Понеділок — біг 30 хв…" } },
+        });
+        Core.Chat.ChatStore.Save(new Core.Chat.Conversation
+        {
+            Title = "Сортування на Python",
+            Messages = { new() { Role = "user", Content = "Напиши сортування" }, new() { Role = "assistant", Content = "```python\ndef sort(a):\n    return sorted(a)\n\nprint(sort([3, 1, 2]))\n```" } },
+        });
+
         int n = 0;
         foreach (var mode in new[] { ThemeMode.Light, ThemeMode.Dark })
         {
@@ -72,6 +119,14 @@ public partial class MainWindow
                 }));
             }, 1500);
             vm.Chat.Messages.Clear();
+            await Shot("chats", () => vm.Page = Page.Chats, 1200);
+            await Shot("artifacts", () => vm.Page = Page.Artifacts, 1200);
+            await Shot("artifact-open", () => { vm.Chat.Open(demoChat.Id); Dispatcher.BeginInvoke(() => ShowArtifact("html", page)); }, 2500);
+            CloseArtifact();
+            await Shot("projects", () => { vm.Page = Page.Projects; projectsPage?.Show(null); }, 1200);
+            await Shot("project", () => projectsPage?.Show(demoProject.Id), 1200);
+            await Shot("chat-in-project", () => vm.Chat.NewChatInProject(demoProject.Id), 1200);
+            vm.Chat.NewChat();
             await Shot("models", () => vm.Page = Page.Models, 2000);
             await Shot("knowledge", () => vm.Page = Page.Knowledge);
             await Shot("compare", () => vm.Page = Page.Compare);
@@ -79,7 +134,7 @@ public partial class MainWindow
             foreach (var cat in new[] { "general", "model", "memory", "templates", "storage", "about" })
                 await Shot("settings-" + cat, () => { vm.Page = Page.Settings; settingsPage?.Show(cat); });
             vm.Mode = AppMode.Code;
-            await Shot("code-empty", () => vm.Page = Page.Code);
+            await Shot("code-empty", () => vm.NewCodeSession(), 1200);
             await Shot("code-project", () => vm.ProjectFolder = demo, 1500);
             await Shot("code-agent", () =>
             {

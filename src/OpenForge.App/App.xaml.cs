@@ -88,8 +88,19 @@ public partial class App : Application
         {
             // Журнал недоступний — це не привід падати вдруге.
         }
-        MessageBox.Show("Щось пішло не так:\n" + e.Exception.Message + "\n\nПодробиці — у журналі помилок програми.",
-            "Open Forge", MessageBoxButton.OK, MessageBoxImage.Warning);
         e.Handled = true;
+        // Поки відкрите вікно з помилкою, інтерфейс перемальовується — і та сама помилка може статися знову.
+        // Друге вікно поверх першого не показуємо, інакше вони накладаються без кінця (аж до переповнення стеку).
+        // У службових режимах (/shots, /selftest) вікон немає взагалі — помилка лише в журналі.
+        if (showingError || ShotsDir != null) return;
+        showingError = true;
+        try
+        {
+            MessageBox.Show("Щось пішло не так:\n" + e.Exception.Message + "\n\nПодробиці — у журналі помилок програми.",
+                "Open Forge", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { showingError = false; }
     }
+
+    static bool showingError;
 }

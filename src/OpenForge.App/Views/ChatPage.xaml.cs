@@ -35,7 +35,6 @@ public partial class ChatPage : UserControl
         IsVisibleChanged += async (_, e) =>
         {
             if (e.NewValue is not true || Vm is not { } vm) return;
-            GreetingText.Text = Greeting(DateTime.Now.Hour);
             UpdateLayoutForEmpty();
             await vm.RefreshModelsAsync();
             Dispatcher.BeginInvoke(() => InputBox.Focus(), System.Windows.Threading.DispatcherPriority.Input);
@@ -61,13 +60,15 @@ public partial class ChatPage : UserControl
 
     void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ChatViewModel.IsEmpty) or null or "") UpdateLayoutForEmpty();
+        if (e.PropertyName is nameof(ChatViewModel.IsEmpty) or nameof(ChatViewModel.ProjectName) or null or "") UpdateLayoutForEmpty();
     }
 
     /// <summary>Порожній чат — поле вводу посередині (нижній рядок забирає половину місця), інакше — внизу.</summary>
     void UpdateLayoutForEmpty()
     {
         bool empty = Vm?.IsEmpty ?? true;
+        // Новий чат у проєкті — над полем назва проєкту (як у Claude), інакше — привітання за часом доби.
+        GreetingText.Text = Vm?.ProjectName ?? Greeting(DateTime.Now.Hour) + ", " + Shell.ShellViewModel.DisplayName();
         BottomRow.Height = empty ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Composer.MaxWidth = empty ? 680 : 760;
         Composer.Margin = empty ? new Thickness(24, 0, 24, 18) : new Thickness(24, 4, 24, 18);
@@ -146,6 +147,31 @@ public partial class ChatPage : UserControl
     }
     void OnPrompts(object sender, RoutedEventArgs e) => _ = ShowPromptsAsync();
 
+    /// <summary>«+» у полі вводу: файли й фото, шаблони.</summary>
+    void OnPlusMenu(object sender, RoutedEventArgs e)
+    {
+        if (PlusButton.ContextMenu is not { } menu) return;
+        menu.DataContext = Vm;
+        menu.PlacementTarget = PlusButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        menu.IsOpen = true;
+    }
+
+    /// <summary>«Стиль» відповіді, як у Claude: набори для поточної моделі.</summary>
+    void OnStyleMenu(object sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        var menu = new ContextMenu { PlacementTarget = StyleButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        foreach (var option in ChatViewModel.PresetOptions)
+        {
+            var item = new MenuItem { Header = option.Label, IsChecked = vm.PresetChoice?.Key == option.Key || vm.PresetChoice == null && option.Key == "default" };
+            var o = option;
+            item.Click += (_, _) => vm.PresetChoice = o;
+            menu.Items.Add(item);
+        }
+        menu.IsOpen = true;
+    }
+
     async Task ShowPromptsAsync()
     {
         if (Vm is not { } vm || SheetHost.For(this) is not { } sheets) return;
@@ -165,7 +191,8 @@ public partial class ChatPage : UserControl
 
     void OnSuggestion(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Content: string text } && Vm is { } vm)
+        // Пігулка під полем (як у Claude) вставляє початок запиту з Tag, а курсор ставить у кінець — допиши сам.
+        if (sender is Button b && (b.Tag as string ?? b.Content as string) is { } text && Vm is { } vm)
         {
             vm.Input = text;
             FocusInput();
