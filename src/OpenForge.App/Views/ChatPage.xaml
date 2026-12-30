@@ -19,9 +19,9 @@
 
         <!-- Повідомлення: три вигляди (моє, відповідь, переказ) в одному шаблоні. -->
         <DataTemplate x:Key="Message">
-            <StackPanel Margin="0,0,0,18">
+            <StackPanel Margin="0,0,0,22">
                 <!-- ── Моє повідомлення ── -->
-                <StackPanel Visibility="{Binding IsUser, Converter={StaticResource Visible}}" HorizontalAlignment="Right" MaxWidth="560">
+                <StackPanel Visibility="{Binding IsUser, Converter={StaticResource Visible}}" HorizontalAlignment="Right" MaxWidth="600">
                     <ItemsControl ItemsSource="{Binding Attachments}" HorizontalAlignment="Right">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -39,7 +39,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Border HorizontalAlignment="Right" Background="{DynamicResource Brush.Accent}" CornerRadius="18" Padding="14,9,14,10"
+                    <Border HorizontalAlignment="Right" Background="{DynamicResource Brush.UserBubble}" CornerRadius="14" Padding="14,10,14,11"
                             Visibility="{Binding Text, Converter={StaticResource TextVisible}}">
                         <TextBox Text="{Binding Text, Mode=OneWay}" IsReadOnly="True" Style="{StaticResource TextBox.Bubble}" />
                     </Border>
@@ -209,9 +209,12 @@
     </UserControl.Resources>
 
     <Grid>
+        <!-- Порожній чат — як у Claude: привітання, під ним поле вводу посередині екрана, нижче — підказки.
+             Коли є повідомлення, нижній рядок має висоту 0 і поле вводу опускається донизу. -->
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition x:Name="BottomRow" Height="0" />
         </Grid.RowDefinitions>
 
         <!-- ── Стрічка повідомлень ── -->
@@ -221,16 +224,20 @@
                           MaxWidth="780" Margin="28,24,28,12" Focusable="False" />
         </ScrollViewer>
 
-        <!-- ── Порожній чат ── -->
-        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560" Margin="32,0,32,0"
+        <!-- ── Порожній чат: привітання над полем вводу ── -->
+        <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="32,0,32,26"
                     Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
-            <c:ToneTile Tone="Accent" Icon="MessageSquare" Size="56" HorizontalAlignment="Center" />
-            <TextBlock Text="Про що поговоримо?" Style="{StaticResource Text.Title}" HorizontalAlignment="Center" Margin="0,18,0,6" />
-            <TextBlock Style="{StaticResource Text.Secondary}" TextAlignment="Center" FontSize="14" LineHeight="20"
-                       Text="Пиши питання, перетягуй фото чи документи — модель працює на твоєму ПК, без інтернету." />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <c:Icon Kind="Sparkles" Size="30" StrokeWidth="1.6" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" Margin="0,2,14,0" />
+                <TextBlock x:Name="GreetingText" Text="Добрий день" Style="{StaticResource Text.Greeting}" VerticalAlignment="Center" TextWrapping="NoWrap" />
+            </StackPanel>
+        </StackPanel>
 
+        <!-- ── Порожній чат: під полем вводу ── -->
+        <StackPanel Grid.Row="2" VerticalAlignment="Top" HorizontalAlignment="Center" MaxWidth="680" Margin="32,0,32,0"
+                    Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
             <!-- Немає моделей -->
-            <c:Card Margin="0,22,0,0" Padding="16,14,16,14" Visibility="{Binding NoModels, Converter={StaticResource Visible}}">
+            <c:Card Margin="0,4,0,0" Padding="16,14,16,14" Visibility="{Binding NoModels, Converter={StaticResource Visible}}">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Style="{StaticResource Button.Primary}" Content="Обрати модель" VerticalAlignment="Center"
                             Command="{Binding OpenCatalogCommand}" Margin="12,0,0,0" />
@@ -241,17 +248,20 @@
                 </DockPanel>
             </c:Card>
 
-            <!-- Підказки для початку -->
-            <WrapPanel HorizontalAlignment="Center" Margin="0,22,0,0" Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}">
-                <Button Content="Поясни простими словами, що таке нейромережа" Click="OnSuggestion" Margin="4" />
-                <Button Content="Склади план тренувань на тиждень" Click="OnSuggestion" Margin="4" />
-                <Button Content="Напиши функцію сортування на Python" Click="OnSuggestion" Margin="4" />
-                <Button Content="Перевір текст на помилки" Click="OnSuggestion" Margin="4" />
+            <!-- Підказки для початку — пігулки під полем, як у Claude -->
+            <WrapPanel HorizontalAlignment="Center" Margin="0,2,0,0" Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}">
+                <Button Content="Поясни простими словами, що таке нейромережа" c:Ui.Icon="BookOpen" Click="OnSuggestion" Margin="4" />
+                <Button Content="Склади план тренувань на тиждень" c:Ui.Icon="Pencil" Click="OnSuggestion" Margin="4" />
+                <Button Content="Напиши функцію сортування на Python" c:Ui.Icon="FileCode" Click="OnSuggestion" Margin="4" />
+                <Button Content="Перевір текст на помилки" c:Ui.Icon="Check" Click="OnSuggestion" Margin="4" />
             </WrapPanel>
+            <TextBlock Style="{StaticResource Text.Secondary}" TextAlignment="Center" FontSize="12" Margin="0,14,0,0"
+                       Foreground="{DynamicResource Brush.TextTertiary}"
+                       Text="Модель працює на твоєму ПК — розмови нікуди не надсилаються." />
         </StackPanel>
 
         <!-- ── Поле вводу ── -->
-        <c:Card Grid.Row="1" MaxWidth="800" Margin="24,4,24,18" Padding="14,10,10,10" CornerRadius="18">
+        <c:Card x:Name="Composer" Grid.Row="1" MaxWidth="760" Margin="24,4,24,18" Padding="16,12,10,10" CornerRadius="20">
             <StackPanel>
                 <!-- Вкладення, ще не надіслані -->
                 <ItemsControl ItemsSource="{Binding Attachments}" Margin="0,0,0,8"
@@ -286,8 +296,8 @@
                 </ItemsControl>
 
                 <TextBox x:Name="InputBox" Style="{StaticResource TextBox.Bare}" AcceptsReturn="True" TextWrapping="Wrap"
-                         MinHeight="24" MaxHeight="220" FontSize="14"
-                         c:Field.Placeholder="Запитай що завгодно…   «/» — шаблони"
+                         MinHeight="26" MaxHeight="240" FontSize="15"
+                         c:Field.Placeholder="Чим можу допомогти?"
                          Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnInputKeyDown" PreviewTextInput="OnInputText" />
 
                 <DockPanel Margin="-4,8,0,0">
@@ -297,7 +307,7 @@
                         <Button Style="{StaticResource Button.Send}" c:Ui.Icon="Square" c:Ui.IconSize="13" ToolTip="Зупинити"
                                 Command="{Binding StopCommand}" Visibility="{Binding Busy, Converter={StaticResource Visible}}" />
                     </Grid>
-                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" MinWidth="150" MaxWidth="260"
+                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource ComboBox.Plain}" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" MaxWidth="260"
                               Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Модель для цього чату"
                               Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}">
                         <ComboBox.ItemTemplate>
@@ -320,16 +330,16 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <ComboBox DockPanel.Dock="Right" ItemsSource="{x:Static ch:ChatViewModel.PresetOptions}" SelectedItem="{Binding PresetChoice}"
-                              MinWidth="110" Margin="0,0,8,0" VerticalAlignment="Center" DisplayMemberPath="Label"
+                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource ComboBox.Plain}" ItemsSource="{x:Static ch:ChatViewModel.PresetOptions}" SelectedItem="{Binding PresetChoice}"
+                              Margin="0,0,8,0" VerticalAlignment="Center" DisplayMemberPath="Label"
                               ToolTip="Набір для цієї моделі (запам'ятовується): Точний — без вигадок, Творчий — більше ідей, Код — повний робочий код"
                               Visibility="{Binding HasModel, Converter={StaticResource Visible}}" />
-                    <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding ThinkOptions}" SelectedItem="{Binding ThinkChoice}" MinWidth="120"
+                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource ComboBox.Plain}" ItemsSource="{Binding ThinkOptions}" SelectedItem="{Binding ThinkChoice}"
                               Margin="0,0,8,0" VerticalAlignment="Center" DisplayMemberPath="Label"
                               ToolTip="«Думати»: модель спершу міркує, потім відповідає — довше, але розумніше"
                               Visibility="{Binding ModelThinks, Converter={StaticResource Visible}}" />
                     <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Paperclip" ToolTip="Вкласти файл або фото (можна й перетягнути)"
+                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="Plus" ToolTip="Додати файл або фото (можна й перетягнути)"
                                 Command="{Binding AttachCommand}" />
                         <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="FileText" ToolTip="Шаблони промтів («/»)" Click="OnPrompts" />
                         <TextBlock Text="{Binding Status}" Style="{StaticResource Text.Secondary}" FontSize="12" VerticalAlignment="Center" Margin="8,0,0,0"

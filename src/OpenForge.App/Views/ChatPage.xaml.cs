@@ -20,12 +20,23 @@ public partial class ChatPage : UserControl
         InitializeComponent();
         DataContextChanged += (_, e) =>
         {
-            if (e.OldValue is ChatViewModel old) old.Messages.CollectionChanged -= OnMessagesChanged;
-            if (e.NewValue is ChatViewModel vm) vm.Messages.CollectionChanged += OnMessagesChanged;
+            if (e.OldValue is ChatViewModel old)
+            {
+                old.Messages.CollectionChanged -= OnMessagesChanged;
+                old.PropertyChanged -= OnVmPropertyChanged;
+            }
+            if (e.NewValue is ChatViewModel vm)
+            {
+                vm.Messages.CollectionChanged += OnMessagesChanged;
+                vm.PropertyChanged += OnVmPropertyChanged;
+            }
+            UpdateLayoutForEmpty();
         };
         IsVisibleChanged += async (_, e) =>
         {
             if (e.NewValue is not true || Vm is not { } vm) return;
+            GreetingText.Text = Greeting(DateTime.Now.Hour);
+            UpdateLayoutForEmpty();
             await vm.RefreshModelsAsync();
             Dispatcher.BeginInvoke(() => InputBox.Focus(), System.Windows.Threading.DispatcherPriority.Input);
         };
@@ -38,6 +49,29 @@ public partial class ChatPage : UserControl
     }
 
     ChatViewModel? Vm => DataContext as ChatViewModel;
+
+    /// <summary>Привітання за часом доби — як у Claude на порожньому чаті.</summary>
+    static string Greeting(int hour) => hour switch
+    {
+        >= 5 and < 12 => "Доброго ранку",
+        >= 12 and < 18 => "Добрий день",
+        >= 18 and < 23 => "Добрий вечір",
+        _ => "Доброї ночі",
+    };
+
+    void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ChatViewModel.IsEmpty) or null or "") UpdateLayoutForEmpty();
+    }
+
+    /// <summary>Порожній чат — поле вводу посередині (нижній рядок забирає половину місця), інакше — внизу.</summary>
+    void UpdateLayoutForEmpty()
+    {
+        bool empty = Vm?.IsEmpty ?? true;
+        BottomRow.Height = empty ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        Composer.MaxWidth = empty ? 680 : 760;
+        Composer.Margin = empty ? new Thickness(24, 0, 24, 18) : new Thickness(24, 4, 24, 18);
+    }
 
     /// <summary>Поставити курсор у поле вводу (після «Новий чат»).</summary>
     public void FocusInput() => Dispatcher.BeginInvoke(() =>

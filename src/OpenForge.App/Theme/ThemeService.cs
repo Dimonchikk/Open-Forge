@@ -20,7 +20,8 @@ public static class ThemeService
     public static ThemeMode Mode => SettingsStore.Current.Theme;
 
     /// <summary>Чи вікна мають ефект Mica (Windows 11 22H2+). Без нього — суцільні кольори.</summary>
-    public static bool MicaAvailable { get; } = Environment.OSVersion.Version.Build >= 22621;
+    /// Як у Claude, вікно має суцільні теплі кольори, тож Mica вимкнено.
+    public static bool MicaAvailable { get; } = false;
 
     /// <summary>Тема змінилася.</summary>
     public static event Action? Changed;

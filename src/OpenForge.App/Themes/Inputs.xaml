@@ -141,10 +141,10 @@
     <!-- Текст у бульбашці мого повідомлення: виглядає як текст, але виділяється й копіюється. -->
     <Style x:Key="TextBox.Bubble" TargetType="TextBox">
         <Setter Property="FontFamily" Value="{StaticResource Font.Sans}" />
-        <Setter Property="FontSize" Value="14" />
-        <Setter Property="Foreground" Value="{DynamicResource Brush.OnAccent}" />
-        <Setter Property="SelectionBrush" Value="White" />
-        <Setter Property="SelectionOpacity" Value="0.35" />
+        <Setter Property="FontSize" Value="14.5" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource Brush.Accent}" />
+        <Setter Property="SelectionOpacity" Value="0.3" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="TextWrapping" Value="Wrap" />
@@ -389,6 +389,9 @@
     </Style>
 
     <Style TargetType="ComboBox">
+        <Setter Property="Background" Value="{DynamicResource Brush.CardBg}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.FieldStroke}" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="FontFamily" Value="{StaticResource Font.Sans}" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextPrimary}" />
@@ -407,7 +410,9 @@
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
                                     <Grid>
-                                        <Border Background="{DynamicResource Brush.CardBg}" BorderBrush="{DynamicResource Brush.FieldStroke}" BorderThickness="1" CornerRadius="9" />
+                                        <Border Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                                                BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType=ComboBox}}" CornerRadius="9" />
                                         <Border x:Name="Ov" Background="{DynamicResource Brush.Hover}" CornerRadius="9" Opacity="0" />
                                     </Grid>
                                     <ControlTemplate.Triggers>
@@ -447,5 +452,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!-- Вибір без рамки — як «Модель ⌄» у полі вводу Claude: лише текст і стрілка, рамка з'являється при наведенні. -->
+    <Style x:Key="ComboBox.Plain" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        <Setter Property="Padding" Value="8,0,6,0" />
     </Style>
 </ResourceDictionary>

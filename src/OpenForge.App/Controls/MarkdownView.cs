@@ -32,8 +32,8 @@ public sealed partial class MarkdownView : RichTextBox
         Cursor = Cursors.IBeam;
         SetResourceReference(ForegroundProperty, "Brush.TextPrimary");
         SetResourceReference(SelectionBrushProperty, "Brush.Accent");
-        SetResourceReference(FontFamilyProperty, "Font.Sans");
-        FontSize = 14;
+        SetResourceReference(FontFamilyProperty, "Font.Reading");
+        FontSize = 15.5;
         AddHandler(Hyperlink.RequestNavigateEvent, new System.Windows.Navigation.RequestNavigateEventHandler((_, e) =>
         {
             if (e.Uri.Scheme is "http" or "https") Launcher.Open(e.Uri.AbsoluteUri);
@@ -52,10 +52,11 @@ public sealed partial class MarkdownView : RichTextBox
 
     void Render()
     {
-        var doc = new FlowDocument { PagePadding = new Thickness(0), LineHeight = 21, TextAlignment = TextAlignment.Left };
+        // Як у Claude: відповідь — шрифтом із засічками, трохи більшим і з повітряним інтервалом.
+        var doc = new FlowDocument { PagePadding = new Thickness(0), LineHeight = 25, TextAlignment = TextAlignment.Left };
         doc.SetResourceReference(FlowDocument.ForegroundProperty, "Brush.TextPrimary");
-        doc.SetResourceReference(FlowDocument.FontFamilyProperty, "Font.Sans");
-        doc.FontSize = 14;
+        doc.SetResourceReference(FlowDocument.FontFamilyProperty, "Font.Reading");
+        doc.FontSize = 15.5;
         foreach (var block in Parse(Markdown ?? "")) doc.Blocks.Add(block);
         Document = doc;
     }
@@ -129,7 +130,7 @@ public sealed partial class MarkdownView : RichTextBox
                 var h = new Paragraph
                 {
                     FontWeight = FontWeights.SemiBold,
-                    FontSize = level switch { 1 => 20, 2 => 17, 3 => 15, _ => 14 },
+                    FontSize = level switch { 1 => 22, 2 => 19, 3 => 16.5, _ => 15.5 },
                     Margin = new Thickness(0, 8, 0, 6),
                 };
                 AddInlines(h.Inlines, heading.Groups[2].Value.Trim());
@@ -338,7 +339,7 @@ public sealed partial class MarkdownView : RichTextBox
                 var run = new Run(m.Groups["code"].Value) { FontSize = 13 };
                 run.SetResourceReference(TextElement.FontFamilyProperty, "Font.Mono");
                 run.SetResourceReference(TextElement.BackgroundProperty, "Brush.CodeBg");
-                run.SetResourceReference(TextElement.ForegroundProperty, "Brush.Purple");
+                run.SetResourceReference(TextElement.ForegroundProperty, "Brush.TextOnAccentSoft");
                 target.Add(run);
             }
             else if (m.Groups["bold"].Success)

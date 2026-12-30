@@ -138,7 +138,7 @@
         <Setter Property="Height" Value="32" />
         <Setter Property="MinHeight" Value="0" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="c:Ui.CornerRadius" Value="16" />
+        <Setter Property="c:Ui.CornerRadius" Value="10" />
         <Setter Property="c:Ui.Icon" Value="ArrowUp" />
         <Setter Property="c:Ui.IconSize" Value="18" />
         <Style.Triggers>

@@ -8,7 +8,10 @@ public static class AppPaths
     static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     /// <summary>Постійне місце програми — %LOCALAPPDATA%\OpenForge. Тут лише вказівник на папку даних.</summary>
-    public static string Home { get; } = Path.Combine(Local, "OpenForge");
+    /// Змінна OPENFORGE_HOME (для розробки й знімків) підміняє її окремою папкою — справжні чати й налаштування не чіпаються.
+    public static string Home { get; } = Environment.GetEnvironmentVariable("OPENFORGE_HOME") is { Length: > 0 } dev
+        ? dev
+        : Path.Combine(Local, "OpenForge");
 
     /// <summary>Папка з усіма даними (обрана користувачем; за замовчуванням — Home).</summary>
     public static string Data => DataLocation.Current;
@@ -17,8 +20,9 @@ public static class AppPaths
     public static string Install { get; } = Path.Combine(Local, "Programs", "OpenForge");
 
     /// <summary>Дані версій 1.x–2.x (WinForms) — %APPDATA%\OpenForge. Їх переносимо один раз.</summary>
-    public static string Legacy { get; } =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenForge");
+    public static string Legacy { get; } = Environment.GetEnvironmentVariable("OPENFORGE_HOME") is { Length: > 0 } dev
+        ? Path.Combine(dev, "legacy")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenForge");
 
     public static string Settings => Path.Combine(Data, "settings.json");
     public static string Chats => Dir("chats");

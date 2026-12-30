@@ -438,17 +438,17 @@ public sealed class CodePage : UserControl
     {
         var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
         t.SetResourceReference(StyleProperty, "Text.Body");
-        t.SetResourceReference(TextBlock.ForegroundProperty, "Brush.OnAccent");
+        t.SetResourceReference(TextBlock.ForegroundProperty, "Brush.TextPrimary");
         var b = new Border
         {
             Child = t,
-            CornerRadius = new CornerRadius(18),
+            CornerRadius = new CornerRadius(14),
             Padding = new Thickness(14, 9, 14, 10),
             HorizontalAlignment = HorizontalAlignment.Right,
             MaxWidth = 620,
             Margin = new Thickness(60, 14, 0, 6),
         };
-        b.SetResourceReference(Border.BackgroundProperty, "Brush.Accent");
+        b.SetResourceReference(Border.BackgroundProperty, "Brush.UserBubble");
         return b;
     }
 

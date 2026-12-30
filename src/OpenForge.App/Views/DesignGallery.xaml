@@ -263,8 +263,8 @@
                         <TextBlock Text="Чат" Style="{StaticResource Text.Title}" Margin="0,36,0,12" />
                         <Border Background="{DynamicResource Brush.WindowBg}" CornerRadius="14" Padding="24">
                             <StackPanel MaxWidth="760">
-                                <Border HorizontalAlignment="Right" Background="{DynamicResource Brush.Accent}" CornerRadius="18" Padding="14,9,14,10" MaxWidth="480">
-                                    <TextBlock Text="Як зробити простий таймер на Python?" Foreground="{DynamicResource Brush.OnAccent}" Style="{StaticResource Text.Body}" />
+                                <Border HorizontalAlignment="Right" Background="{DynamicResource Brush.UserBubble}" CornerRadius="14" Padding="14,9,14,10" MaxWidth="480">
+                                    <TextBlock Text="Як зробити простий таймер на Python?" Foreground="{DynamicResource Brush.TextPrimary}" Style="{StaticResource Text.Body}" />
                                 </Border>
                                 <Button Style="{StaticResource Button.Plain}" HorizontalAlignment="Left" Margin="-6,16,0,4" Foreground="{DynamicResource Brush.Purple}"
                                         c:Ui.Icon="Sparkles" c:Ui.IconSize="14" Content="Думав 12 с" />

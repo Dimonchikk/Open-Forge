@@ -1,4 +1,4 @@
-// Open Forge — палітра в стилі Apple (системні кольори macOS/iOS) для світлої й темної теми.
+// Open Forge — палітра в стилі Claude (теплий папір, графіт і «глиняний» акцент) для світлої й темної теми.
 // Кожен колір стає ресурсом «Brush.<Назва>» (SolidColorBrush) і «Color.<Назва>»; у XAML — {DynamicResource Brush.Accent}.
 using System.Windows.Media;
 
@@ -30,49 +30,50 @@ public static class Palette
     /// <summary>Усі кольори інтерфейсу. Назви — ролі, а не відтінки: так тему легко змінити в одному місці.</summary>
     public static readonly IReadOnlyDictionary<string, Pair> Colors = new Dictionary<string, Pair>
     {
-        // Системні акценти
-        ["Accent"] = P("#007AFF", "#0A84FF"),
-        ["AccentHover"] = P("#0A6CE0", "#409CFF"),
-        ["AccentPressed"] = P("#0060CC", "#0071E3"),
+        // Акценти — теплий «глиняний» помаранчевий і приглушені кольори, як у Claude
+        ["Accent"] = P("#C96442", "#D97757"),
+        ["AccentHover"] = P("#B5583A", "#E08A6D"),
+        ["AccentPressed"] = P("#A14E33", "#C96442"),
         ["OnAccent"] = P("#FFFFFF", "#FFFFFF"),
-        ["Success"] = P("#34C759", "#30D158"),
-        ["Danger"] = P("#FF3B30", "#FF453A"),
-        ["Warning"] = P("#FF9500", "#FF9F0A"),
-        ["Purple"] = P("#AF52DE", "#BF5AF2"),
-        ["Teal"] = P("#30B0C7", "#40C8E0"),
-        ["Neutral"] = P("#8E8E93", "#98989D"),
-        ["DangerSoft"] = P(Rgba(255, 59, 48, 0.10), Rgba(255, 69, 58, 0.16)),     // тло повідомлення про помилку
+        ["Success"] = P("#4E8A5A", "#6CB57F"),
+        ["Danger"] = P("#C2412D", "#E5675A"),
+        ["Warning"] = P("#C98A2B", "#E0A84A"),
+        ["Purple"] = P("#8B6CC1", "#A98ED8"),
+        ["Teal"] = P("#3C8C8C", "#5FB0AE"),
+        ["Neutral"] = P("#8A887F", "#9C9A92"),
+        ["DangerSoft"] = P(Rgba(194, 65, 45, 0.10), Rgba(229, 103, 90, 0.16)),    // тло повідомлення про помилку
 
-        // Поверхні
-        ["WindowBg"] = P("#F5F5F7", "#1C1C1E"),
-        ["ContentBg"] = P("#FFFFFF", "#1E1E20"),
-        ["CardBg"] = P("#FFFFFF", "#2C2C2E"),
-        ["ElevatedBg"] = P("#FCFCFD", "#323234"),           // меню, аркуші, підказки
-        ["SidebarTint"] = P(Rgba(246, 246, 248, 0.55), Rgba(30, 30, 32, 0.45)),   // поверх Mica
-        ["SidebarSolid"] = P("#EDEDF0", "#252527"),         // без Mica (Windows 10)
-        ["FieldBg"] = P("#FFFFFF", "#2C2C2E"),
-        ["CodeBg"] = P("#F5F5F7", "#161618"),
-        ["Overlay"] = P(Rgba(0, 0, 0, 0.22), Rgba(0, 0, 0, 0.45)),          // затемнення під аркушем
+        // Поверхні — теплий папір у світлій темі, теплий графіт у темній
+        ["WindowBg"] = P("#F5F4ED", "#1F1E1D"),
+        ["ContentBg"] = P("#FAF9F5", "#262624"),
+        ["CardBg"] = P("#FFFFFF", "#30302E"),
+        ["ElevatedBg"] = P("#FFFFFF", "#30302E"),            // меню, аркуші, підказки
+        ["SidebarTint"] = P("#F5F4ED", "#1F1E1D"),
+        ["SidebarSolid"] = P("#F5F4ED", "#1F1E1D"),
+        ["FieldBg"] = P("#FFFFFF", "#30302E"),
+        ["CodeBg"] = P("#F5F4ED", "#1F1E1D"),
+        ["UserBubble"] = P("#F0EEE6", "#141413"),            // моє повідомлення в чаті
+        ["Overlay"] = P(Rgba(20, 20, 19, 0.25), Rgba(0, 0, 0, 0.5)),       // затемнення під аркушем
 
         // Текст
-        ["TextPrimary"] = P("#1D1D1F", "#F5F5F7"),
-        ["TextSecondary"] = P("#6E6E73", "#98989D"),
-        ["TextTertiary"] = P("#A1A1A6", "#6C6C70"),
-        ["TextOnAccentSoft"] = P("#0060CC", "#64B0FF"),
+        ["TextPrimary"] = P("#141413", "#FAF9F5"),
+        ["TextSecondary"] = P("#73726C", "#C2C0B6"),
+        ["TextTertiary"] = P("#9C9A92", "#85837C"),
+        ["TextOnAccentSoft"] = P("#A84F33", "#E8A48A"),
 
         // Лінії й стани
-        ["Separator"] = P(Rgba(0, 0, 0, 0.08), Rgba(255, 255, 255, 0.08)),
-        ["CardStroke"] = P(Rgba(0, 0, 0, 0.05), Rgba(255, 255, 255, 0.09)),
-        ["FieldStroke"] = P(Rgba(0, 0, 0, 0.12), Rgba(255, 255, 255, 0.12)),
-        ["Hover"] = P(Rgba(0, 0, 0, 0.05), Rgba(255, 255, 255, 0.07)),
-        ["Pressed"] = P(Rgba(0, 0, 0, 0.09), Rgba(255, 255, 255, 0.11)),
-        ["Selected"] = P(Rgba(0, 0, 0, 0.08), Rgba(255, 255, 255, 0.10)),
-        ["FocusRing"] = P(Rgba(0, 122, 255, 0.35), Rgba(10, 132, 255, 0.5)),
-        ["SegmentTrack"] = P(Rgba(118, 118, 128, 0.12), Rgba(118, 118, 128, 0.24)),
-        ["SegmentThumb"] = P("#FFFFFF", "#636366"),
-        ["ToggleOff"] = P(Rgba(120, 120, 128, 0.20), Rgba(120, 120, 128, 0.36)),
+        ["Separator"] = P(Rgba(31, 30, 29, 0.10), Rgba(250, 249, 245, 0.09)),
+        ["CardStroke"] = P(Rgba(31, 30, 29, 0.10), Rgba(250, 249, 245, 0.08)),
+        ["FieldStroke"] = P(Rgba(31, 30, 29, 0.15), Rgba(250, 249, 245, 0.14)),
+        ["Hover"] = P(Rgba(31, 30, 29, 0.05), Rgba(250, 249, 245, 0.06)),
+        ["Pressed"] = P(Rgba(31, 30, 29, 0.09), Rgba(250, 249, 245, 0.10)),
+        ["Selected"] = P(Rgba(31, 30, 29, 0.07), Rgba(250, 249, 245, 0.08)),
+        ["FocusRing"] = P(Rgba(201, 100, 66, 0.35), Rgba(217, 119, 87, 0.5)),
+        ["SegmentTrack"] = P(Rgba(31, 30, 29, 0.06), Rgba(250, 249, 245, 0.07)),
+        ["SegmentThumb"] = P("#FFFFFF", "#3D3D3A"),
+        ["ToggleOff"] = P(Rgba(31, 30, 29, 0.18), Rgba(250, 249, 245, 0.22)),
         ["Knob"] = P("#FFFFFF", "#FFFFFF"),
-        ["ScrollThumb"] = P(Rgba(0, 0, 0, 0.28), Rgba(255, 255, 255, 0.30)),
-        ["TrackBg"] = P(Rgba(0, 0, 0, 0.07), Rgba(255, 255, 255, 0.10)),
+        ["ScrollThumb"] = P(Rgba(31, 30, 29, 0.25), Rgba(250, 249, 245, 0.25)),
+        ["TrackBg"] = P(Rgba(31, 30, 29, 0.07), Rgba(250, 249, 245, 0.10)),
     };
 }
