@@ -107,7 +107,11 @@ public sealed class InstallWindow : AppWindow
 
         var surface = new Border { Child = root };
         surface.SetResourceReference(Border.BackgroundProperty, "Brush.ContentBg");
-        Content = surface;
+        // Кнопки вікна поверх вмісту: згорнути й закрити.
+        var layers = new Grid();
+        layers.Children.Add(surface);
+        layers.Children.Add(new CaptionButtons(canMaximize: false));
+        Content = layers;
 
         Closing += (_, e) => { if (busy) e.Cancel = true; };   // не переривати перенесення на півдорозі
         ShowFolder();

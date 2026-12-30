@@ -1,5 +1,5 @@
-// Open Forge — базове вікно: заголовок зливається з панеллю інструментів (unified toolbar), тло — Mica,
-// кнопки «Згорнути / Розгорнути / Закрити» — рідні кнопки Windows 11 (з підказкою макетів Snap).
+// Open Forge — базове вікно: заголовок зливається з верхньою смугою. Кнопки «Згорнути / Розгорнути / Закрити»
+// малює CaptionButtons: рідні кнопки Windows суцільне тло вікна закриває, тож кожне вікно ставить свої.
 // Перетягувати вікно можна за будь-яке порожнє місце смуги заголовка висотою CaptionHeight.
 using System.Windows;
 using System.Windows.Media;
@@ -13,7 +13,7 @@ public class AppWindow : Window
     /// <summary>Висота смуги заголовка / панелі інструментів.</summary>
     public const double CaptionHeight = 52;
 
-    /// <summary>Скільки місця праворуч займають рідні кнопки вікна (не класти туди свої кнопки).</summary>
+    /// <summary>Скільки місця праворуч займають кнопки вікна (не класти туди свої кнопки).</summary>
     public const double CaptionButtonsWidth = 140;
 
     public AppWindow()
@@ -31,7 +31,7 @@ public class AppWindow : Window
             CaptionHeight = CaptionHeight,
             ResizeBorderThickness = new Thickness(6),
             GlassFrameThickness = new Thickness(-1),
-            UseAeroCaptionButtons = true,
+            UseAeroCaptionButtons = false,
             CornerRadius = new CornerRadius(0),
         });
         Backdrop.Attach(this);

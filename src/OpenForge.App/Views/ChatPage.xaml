@@ -314,35 +314,12 @@
                         <Button Style="{StaticResource Button.Send}" c:Ui.Icon="Square" c:Ui.IconSize="13" ToolTip="Зупинити"
                                 Command="{Binding StopCommand}" Visibility="{Binding Busy, Converter={StaticResource Visible}}" />
                     </Grid>
-                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource ComboBox.Plain}" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" MaxWidth="260"
-                              Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Модель для цього чату"
-                              Visibility="{Binding NoModels, Converter={StaticResource InvertVisible}}">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <c:StatusDot Tone="{Binding Converter={x:Static c:ModelInfoConverter.Instance}, ConverterParameter=tone}"
-                                                 VerticalAlignment="Center" Margin="0,0,8,0"
-                                                 ToolTip="Зелена — швидко на твоєму ПК, жовта — нормально, червона — повільно" />
-                                    <StackPanel>
-                                        <TextBlock Text="{Binding}" FontSize="13" />
-                                        <TextBlock Text="{Binding Converter={x:Static c:ModelInfoConverter.Instance}, ConverterParameter=detail}"
-                                                   Style="{StaticResource Text.Caption}" Margin="0,1,0,0">
-                                            <TextBlock.Visibility>
-                                                <Binding Path="IsDropDownOpen" RelativeSource="{RelativeSource AncestorType=ComboBox}"
-                                                         Converter="{StaticResource Visible}" />
-                                            </TextBlock.Visibility>
-                                        </TextBlock>
-                                    </StackPanel>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-
-                    <ComboBox DockPanel.Dock="Right" Style="{StaticResource ComboBox.Plain}" ItemsSource="{Binding ThinkOptions}" SelectedItem="{Binding ThinkChoice}"
-                              Margin="0,0,8,0" VerticalAlignment="Center" DisplayMemberPath="Label"
-                              ToolTip="«Думати»: модель спершу міркує, потім відповідає — довше, але розумніше"
-                              Visibility="{Binding ModelThinks, Converter={StaticResource Visible}}" />
-                    <!-- Ліворуч, як у Claude: «+» (файли, фото, шаблони) і «Стиль» відповіді. -->
+                    <!-- Праворуч: модель, рівень «Думати», пам'ять розмови, надіслати. -->
+                    <c:MemoryMeter x:Name="Meter" DockPanel.Dock="Right" Margin="0,0,6,0" />
+                    <c:ChoiceButton x:Name="ThinkButton" DockPanel.Dock="Right" MenuTitle="Чи думати перед відповіддю" ToolTip="Рівень «Думати»: довше, але розумніше"
+                                    Visibility="{Binding ModelThinks, Converter={StaticResource Visible}}" />
+                    <c:ChoiceButton x:Name="ModelButton" DockPanel.Dock="Right" MenuTitle="Модель" ToolTip="Модель для цього чату" />
+                    <!-- Ліворуч: «+» (файли, фото, шаблони) і стиль відповіді. -->
                     <StackPanel Orientation="Horizontal">
                         <Button x:Name="PlusButton" Style="{StaticResource Button.Icon}" c:Ui.Icon="Plus" ToolTip="Додати файли, фото чи шаблон" Click="OnPlusMenu">
                             <Button.ContextMenu>

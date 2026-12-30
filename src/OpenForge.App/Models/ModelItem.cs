@@ -19,6 +19,9 @@ public sealed partial class ModelItem : ObservableObject
     public string Description => Model.Description;
     public string Subtitle => $"{Model.Publisher} · {DataLocation.FormatSize((long)(Model.SizeGb * 1024 * 1024 * 1024))}";
 
+    /// <summary>Скільки займе на диску.</summary>
+    public string SizeText => DataLocation.FormatSize((long)(Model.SizeGb * 1024 * 1024 * 1024));
+
     // ── Плитка за призначенням ──
 
     public string Icon => Model.Vision && Model.Purpose is Purpose.Chat or Purpose.Small ? "Eye" : Model.Purpose switch

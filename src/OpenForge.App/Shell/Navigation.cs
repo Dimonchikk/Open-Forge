@@ -24,11 +24,14 @@ public sealed record PageInfo(Page Page, string Title, string Icon, string Tone,
 
 public static class Pages
 {
+    /// <summary>Додаткові інструменти: сховані з меню, щоб лишалися тільки «Чат», «Код» і моделі (AppSettings.ExtraTools повертає їх).</summary>
+    public static readonly IReadOnlySet<Page> Extra = new HashSet<Page> { Page.Knowledge, Page.Compare, Page.Devices, Page.Prompts };
+
     public static readonly IReadOnlyDictionary<Page, PageInfo> All = new Dictionary<Page, PageInfo>
     {
         [Page.Chat] = new(Page.Chat, "Чат", "MessageSquare", "Accent",
             "Про що поговоримо?", "Пиши питання, вставляй фото чи файли — модель працює на твоєму ПК, без інтернету.", "Новий чат"),
-        [Page.Chats] = new(Page.Chats, "Чати", "MessageSquare", "Accent",
+        [Page.Chats] = new(Page.Chats, "Пошук у чатах", "Search", "Accent",
             "Чати", "Уся історія розмов з пошуком.", "Новий чат"),
         [Page.Artifacts] = new(Page.Artifacts, "Артефакти", "Shapes", "Accent",
             "Артефакти", "Сторінки, картинки й код з відповідей моделі.", null),

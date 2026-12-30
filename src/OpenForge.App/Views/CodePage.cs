@@ -1,7 +1,7 @@
-// Open Forge — «Код», як Claude Code: сесії агента в папці проєкту. Ти пишеш завдання — модель сама створює файли,
+// Open Forge — «Код»: сесії агента в папці проєкту. Ти пишеш завдання — модель сама створює файли,
 // запускає команди й програми, робить скріншоти й виправляє помилки. Кроки видно компактними рядками (✓ / ✗ / ●),
 // кожен можна розгорнути: вивід команди, вміст файлу, знімок вікна.
-// Нова сесія — порожнє поле посередині з вибором папки в самому полі (як у Claude Code), моделлю й дозволами:
+// Нова сесія — порожнє поле посередині з вибором папки в самому полі, моделлю й дозволами:
 // «Питати завжди» / «Авто» / «Повний доступ». Кожна сесія зберігається на диск — після перезапуску все видно,
 // і «продовжуй» працює. Кроки й створені файли дублюються в правій панелі («Прогрес», «Результати»).
 using System.Collections.ObjectModel;
@@ -31,13 +31,14 @@ public sealed class CodePage : UserControl
         public required AgentSessionData Data;
         public readonly StackPanel Feed = new() { Margin = new Thickness(0, 0, 0, 12) };
 
-        /// <summary>Стрічка по центру, шириною як у Claude. Створюється один раз: елемент WPF має лише одного батька.</summary>
+        /// <summary>Стрічка по центру, шириною . Створюється один раз: елемент WPF має лише одного батька.</summary>
         public readonly Border Holder = new() { MaxWidth = 760, Margin = new Thickness(28, 24, 28, 12) };
 
         public Session() => Holder.Child = Feed;
         public readonly ObservableCollection<AgentStepRow> Steps = [];
         public readonly ObservableCollection<string> Files = [];
         public CancellationTokenSource? Work;
+        public readonly ContextUsage Memory = new(agent: true) { Limit = SettingsStore.Current.ContextSize };
         public string Status = "";
 
         // Поточний блок тексту моделі (дописується шматочками).
@@ -65,8 +66,11 @@ public sealed class CodePage : UserControl
     Session? current;
     bool switching;
 
-    readonly ComboBox models = new() { MaxWidth = 240 };
-    readonly ComboBox permission = new() { MinWidth = 0 };
+    readonly ChoiceButton models = new() { MenuTitle = "Модель агента" };
+    readonly ChoiceButton permission = new() { MenuTitle = "Що агент може робити сам" };
+    readonly MemoryMeter meter = new() { Margin = new Thickness(0, 0, 6, 0) };
+    string? agentModel;
+    AgentPermission allowed = AgentPermission.Auto;
     readonly Button folderChip = new() { MinHeight = 28, Padding = new Thickness(8, 2, 8, 2) };
     readonly TextBlock folderText = new() { VerticalAlignment = VerticalAlignment.Center, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 220 };
     readonly ScrollViewer scroller = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -83,7 +87,7 @@ public sealed class CodePage : UserControl
     {
         this.vm = vm;
 
-        // ── Поле завдання: як у Claude Code — картка з полем; нижче папка, дозволи, модель і кнопка ──
+        // ── Поле завдання:  — картка з полем; нижче папка, дозволи, модель і кнопка ──
         input = new TextBox
         {
             AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 26, MaxHeight = 220, FontSize = 15,
@@ -102,7 +106,7 @@ public sealed class CodePage : UserControl
         send = new Button { ToolTip = "Надіслати (Enter) · Shift+Enter — новий рядок" };
         send.SetResourceReference(StyleProperty, "Button.Send");
         send.Click += (_, _) => _ = RunAsync();
-        // Як у Claude: кнопка «надіслати» сіра, поки поле порожнє.
+        // кнопка «надіслати» сіра, поки поле порожнє.
         send.IsEnabled = false;
         input.TextChanged += (_, _) => send.IsEnabled = input.Text.Trim().Length > 0;
         stop = new Button { ToolTip = "Зупинити агента (Esc)" };
@@ -116,21 +120,19 @@ public sealed class CodePage : UserControl
         sendBox.Children.Add(stop);
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && current?.Work != null) { current.Work.Cancel(); e.Handled = true; } };
 
-        models.SetResourceReference(StyleProperty, "ComboBox.Plain");
-        models.VerticalAlignment = VerticalAlignment.Center;
         models.ToolTip = "Модель агента — краще та, що вміє інструменти (Qwen 3, Qwen 2.5 Coder…)";
-        models.SelectionChanged += (_, _) =>
+        models.Choices = () => ModelChoices.For(vm, agentModel, m =>
         {
-            if (models.SelectedItem is string m && vm.Chat.Models.Contains(m)) SettingsStore.Update(s => s.AgentModel = m);
-        };
+            agentModel = m;
+            SettingsStore.Update(s => s.AgentModel = m);
+            FillModels();
+        });
+        permission.ToolTip = "Дозволи агента";
+        permission.Choices = () => new[] { AgentPermission.Manual, AgentPermission.Auto, AgentPermission.Full }
+            .Select(p => new Choice(PermissionName(p), PermissionDetail(p), p == allowed, () => Allow(p)) { Risky = p == AgentPermission.Full });
+        permission.Label = PermissionName(allowed);
 
-        permission.SetResourceReference(StyleProperty, "ComboBox.Plain");
-        foreach (string p in new[] { "Питати завжди", "Авто", "Повний доступ" }) permission.Items.Add(p);
-        permission.SelectedIndex = 1;
-        permission.VerticalAlignment = VerticalAlignment.Center;
-        permission.ToolTip = "Питати завжди — кожну дію підтверджуєш ти.\nАвто — файли агент змінює сам, а команди, запуск програм і видалення — з твого дозволу.\nПовний доступ — без підтверджень (лише для папок, які не шкода).";
-
-        // Папка проєкту — пігулка в полі вводу, як вибір папки в Claude Code.
+        // Папка проєкту — пігулка в полі вводу.
         folderChip.SetResourceReference(StyleProperty, "Button.Ghost");
         var chipIcon = new Icon { Kind = "Folder", Size = 14, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
         chipIcon.SetResourceReference(Icon.ForegroundProperty, "Brush.TextSecondary");
@@ -146,13 +148,14 @@ public sealed class CodePage : UserControl
         var tools = new DockPanel { Margin = new Thickness(-6, 8, 0, 0) };
         DockPanel.SetDock(sendBox, Dock.Right);
         tools.Children.Add(sendBox);
-        models.Margin = new Thickness(0, 0, 6, 0);
-        DockPanel.SetDock(models, Dock.Right);
-        tools.Children.Add(models);
+        // Праворуч: модель, дозволи, пам'ять сесії, надіслати.
+        foreach (var right in new FrameworkElement[] { meter, permission, models })
+        {
+            DockPanel.SetDock(right, Dock.Right);
+            tools.Children.Add(right);
+        }
         var left = new StackPanel { Orientation = Orientation.Horizontal };
         left.Children.Add(folderChip);
-        permission.Margin = new Thickness(4, 0, 0, 0);
-        left.Children.Add(permission);
         tools.Children.Add(left);
 
         var composerBody = new StackPanel();
@@ -169,7 +172,7 @@ public sealed class CodePage : UserControl
         bottom.Children.Add(statusLine);
         bottom.Children.Add(composer);
 
-        // ── Порожня сесія: привітання над полем і підказки під ним (поле — посередині, як у Claude Code) ──
+        // ── Порожня сесія: привітання над полем і підказки під ним (поле — посередині) ──
         greeting = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(32, 0, 32, 26) };
         var greetRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         var greetIcon = new Image
@@ -240,18 +243,29 @@ public sealed class CodePage : UserControl
 
     void FillModels()
     {
-        if (vm.Chat.Models.Count == 0)
-        {
-            // Порожній список виглядає як збій — кажемо прямо, чого бракує.
-            models.ItemsSource = new[] { "Немає моделей" };
-            models.SelectedIndex = 0;
-            models.IsEnabled = false;
-            return;
-        }
-        models.IsEnabled = current?.Work == null;
-        string? keep = models.SelectedItem as string is { } sel && vm.Chat.Models.Contains(sel) ? sel : SettingsStore.Current.AgentModel;
-        models.ItemsSource = vm.Chat.Models.ToList();
-        models.SelectedItem = keep != null && vm.Chat.Models.Contains(keep) ? keep : PreferredModel();
+        if (agentModel == null || !vm.Chat.Models.Contains(agentModel))
+            agentModel = SettingsStore.Current.AgentModel is { } saved && vm.Chat.Models.Contains(saved) ? saved : PreferredModel();
+        models.Label = ModelChoices.NameOf(agentModel);
+    }
+
+    static string PermissionName(AgentPermission p) => p switch
+    {
+        AgentPermission.Manual => "Питати завжди",
+        AgentPermission.Full => "Повний доступ",
+        _ => "Авто",
+    };
+
+    static string PermissionDetail(AgentPermission p) => p switch
+    {
+        AgentPermission.Manual => "Кожну дію підтверджуєш ти",
+        AgentPermission.Full => "Нічого не питає. Лише для папок, які не шкода",
+        _ => "Файли змінює сам, а про команди, запуск програм і видалення питає",
+    };
+
+    void Allow(AgentPermission p)
+    {
+        allowed = p;
+        permission.Label = PermissionName(p);
     }
 
     /// <summary>Якщо агентну модель ще не обрано — перша модель для коду, інакше перша встановлена.</summary>
@@ -288,6 +302,7 @@ public sealed class CodePage : UserControl
             }
             current = s;
             if (!ReferenceEquals(scroller.Content, s.Holder)) scroller.Content = s.Holder;
+            meter.Usage = s.Memory;
             UpdateFolderChip();
             UpdateEmptyLayout();
             UpdateRunState();
@@ -297,7 +312,7 @@ public sealed class CodePage : UserControl
         finally { switching = false; }
     }
 
-    /// <summary>Порожня сесія — поле посередині, як у Claude Code; з історією — внизу.</summary>
+    /// <summary>Порожня сесія — поле посередині; з історією — внизу.</summary>
     void UpdateEmptyLayout()
     {
         bool empty = current == null || current.Data.Feed.Count == 0 && current.Work == null;
@@ -389,13 +404,6 @@ public sealed class CodePage : UserControl
         while (s.Steps.Count > 40) s.Steps.RemoveAt(0);
     }
 
-    AgentPermission Permission => permission.SelectedIndex switch
-    {
-        0 => AgentPermission.Manual,
-        2 => AgentPermission.Full,
-        _ => AgentPermission.Auto,
-    };
-
     void UpdateRunState()
     {
         bool running = current?.Work != null;
@@ -403,7 +411,7 @@ public sealed class CodePage : UserControl
         stop.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         permission.IsEnabled = !running;
         folderChip.IsEnabled = !running;
-        models.IsEnabled = !running && vm.Chat.Models.Count > 0;
+        models.IsEnabled = !running;
         busyDot.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
         status.Text = current?.Status ?? "";
     }
@@ -420,7 +428,7 @@ public sealed class CodePage : UserControl
     internal async Task<string> SelfTestAsync(string task, TimeSpan timeout)
     {
         SwitchSession();
-        permission.SelectedIndex = 2;
+        Allow(AgentPermission.Full);
         input.Text = task;
         var run = RunAsync();
         var until = DateTime.Now + timeout;
@@ -431,23 +439,27 @@ public sealed class CodePage : UserControl
         return current == null ? "no session" : string.Join("\n", current.Data.Feed.Select(f => $"[{f.Kind}{(f.Ok is { } ok ? (ok ? " ok" : " FAIL") : "")}] {f.Text} {f.Summary}".Trim()));
     }
 
+    /// <summary>Для самоперевірки: відкрити меню дозволів.</summary>
+    internal ContextMenu? OpenPermissionsForTest() => permission.OpenMenu();
+
     /// <summary>Для самоперевірки: стан сторінки одним рядком.</summary>
     internal string DescribeForTest() =>
-        $"папка «{current?.Data.Folder}», кроків {current?.Data.Feed.Count(f => f.Kind == "step")}, поле посередині: {greeting.Visibility == Visibility.Visible}, папка в полі: «{folderText.Text}»";
+        $"папка «{current?.Data.Folder}», кроків {current?.Data.Feed.Count(f => f.Kind == "step")}, поле посередині: {greeting.Visibility == Visibility.Visible}, папка в полі: «{folderText.Text}», дозвіл: «{permission.Label}», пам'ять: {current?.Memory.Used}";
 
     async Task RunAsync()
     {
         if (current is not { } s || s.Work != null) return;
         string task = input.Text.Trim();
         if (task.Length == 0) { input.Focus(); return; }
-        if (models.SelectedItem is not string model || !vm.Chat.Models.Contains(model))
+        FillModels();
+        if (agentModel is not { } model || !vm.Chat.Models.Contains(model))
         {
             vm.Error = vm.OllamaRunning
                 ? "Немає моделі для агента — завантаж модель для коду в «Моделях» (наприклад, Qwen 2.5 Coder)."
                 : "Ollama не запущена — запусти її кнопкою вгорі, і моделі з'являться.";
             return;
         }
-        // Як у Claude Code: без папки сесію не почати — спершу обрати папку.
+        // без папки сесію не почати — спершу обрати папку.
         if (s.Data.Folder.Length == 0 || !Directory.Exists(s.Data.Folder))
         {
             if (!PickFolder()) return;
@@ -473,7 +485,8 @@ public sealed class CodePage : UserControl
         vm.RefreshCodeSessions();
 
         runner.Model = model;
-        runner.Permission = Permission;
+        runner.Permission = allowed;
+        s.Memory.Limit = SettingsStore.Current.ContextSize;
         try
         {
             var abilities = await OllamaChat.AbilitiesAsync(model, s.Work.Token);
@@ -491,6 +504,7 @@ public sealed class CodePage : UserControl
         Action<AgentStep> onDone = st => Ui(() => FinishStep(s, st));
         Action<string> onNotice = n => Ui(() => AddNotice(s, n));
         Action<string> onFile = f => Ui(() => AddFile(s, f));
+        Action<int, int, int> onMemory = (instruction, agentTools, talk) => Ui(() => s.Memory.Set(instruction, talk, 0, agentTools));
         runner.TextReceived += onText;
         runner.TextReset += onReset;
         runner.ThinkingChanged += onThink;
@@ -498,6 +512,7 @@ public sealed class CodePage : UserControl
         runner.StepFinished += onDone;
         runner.Notice += onNotice;
         runner.FileChanged += onFile;
+        runner.MemoryUsed += onMemory;
         runner.Confirm = (tool, what) => Dispatcher.InvokeAsync(() => AskAsync(s, tool, what)).Task.Unwrap();
 
         string finalStatus = "Готово";
@@ -525,6 +540,7 @@ public sealed class CodePage : UserControl
             runner.StepFinished -= onDone;
             runner.Notice -= onNotice;
             runner.FileChanged -= onFile;
+            runner.MemoryUsed -= onMemory;
             await Dispatcher.InvokeAsync(() => { });   // дочекатися подій, що ще в черзі
             EndText(s);
             foreach (var r in s.Running.Values)
@@ -652,7 +668,7 @@ public sealed class CodePage : UserControl
         return s;
     }
 
-    /// <summary>Крок — компактний рядок, як виклик інструмента в Claude Code: значок, дія, коротко, ⌄ — подробиці.</summary>
+    /// <summary>Крок — компактний рядок: значок, дія, коротко, ⌄ — подробиці.</summary>
     static StepView StepRow(string titleText)
     {
         var mark = new Grid { Width = 18, Height = 18, Margin = new Thickness(0, 1, 10, 0), VerticalAlignment = VerticalAlignment.Top };

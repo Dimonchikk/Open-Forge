@@ -49,6 +49,33 @@ public partial class ChatPage : UserControl
 
     ChatViewModel? Vm => DataContext as ChatViewModel;
 
+    /// <summary>Підключити вибір моделі, рівень «Думати» й показник пам'яті (їм потрібне все вікно, а не лише чат).</summary>
+    public void Connect(Shell.ShellViewModel shell)
+    {
+        Meter.Usage = shell.Memory;
+        Meter.Compact = shell.CompactCommand;
+        var chat = shell.Chat;
+        ModelButton.Choices = () => ModelChoices.For(shell, chat.Model, m => chat.Model = m);
+        ThinkButton.Choices = () => chat.ThinkOptions.Select(o => new Choice(o.Label, o.Key switch
+        {
+            "off" => "Відповідає одразу",
+            "auto" => "Модель вирішує сама",
+            "on" or "high" => "Довше, але розумніше",
+            "low" => "Трохи подумає",
+            _ => "",
+        }, chat.ThinkChoice?.Key == o.Key, () => chat.ThinkChoice = o)).ToList();
+        void Labels()
+        {
+            ModelButton.Label = ModelChoices.NameOf(chat.Model);
+            ThinkButton.Label = chat.ThinkChoice?.Label ?? "Думати";
+        }
+        chat.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(ChatViewModel.Model) or nameof(ChatViewModel.ThinkChoice) or nameof(ChatViewModel.ModelThinks)) Labels();
+        };
+        Labels();
+    }
+
     /// <summary>Привітання за часом доби — як у Claude на порожньому чаті.</summary>
     static string Greeting(int hour) => hour switch
     {
