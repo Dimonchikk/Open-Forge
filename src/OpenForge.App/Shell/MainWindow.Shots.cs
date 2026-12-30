@@ -165,7 +165,9 @@ public partial class MainWindow
         using (var dc = visual.RenderOpen())
         {
             dc.DrawRectangle((Brush)FindResource("Brush.WindowBg"), null, new Rect(0, 0, w, h));
-            dc.DrawRectangle(new VisualBrush(root), null, new Rect(0, 0, w, h));
+            // Viewbox — рівно вікно: інакше закритий аркуш, що виїхав за край, зсуває й стискає весь знімок.
+            var brush = new VisualBrush(root) { ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, w, h), Stretch = Stretch.None };
+            dc.DrawRectangle(brush, null, new Rect(0, 0, w, h));
         }
         var bmp = new RenderTargetBitmap((int)(w * dpi.DpiScaleX), (int)(h * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
         bmp.Render(visual);

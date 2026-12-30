@@ -23,5 +23,6 @@
   <ItemGroup>
     <Resource Include="Assets\Fonts\*.ttf" />
     <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets/mascot.png" />
   </ItemGroup>
 </Project>

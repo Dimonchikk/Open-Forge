@@ -26,6 +26,23 @@ public partial class MainWindow
 
     static void Check(Action<string> log, bool ok, string what) => log((ok ? "PASS " : "FAIL ") + what);
 
+    /// <summary>Захист від зациклення: повтори помічає, а звичайний текст, код і лінії — ні.</summary>
+    static void LoopGuardTest(Action<string> log)
+    {
+        log("── Захист від зациклення ──");
+        string nl = Environment.NewLine;
+        string list = "План роботи:" + nl + string.Join(nl, Enumerable.Range(1, 40).Select(i => i + ". Перевірити наступні файли через команду list_files."));
+        Check(log, RepetitionGuard.IsLooping(list), "той самий пункт списку 40 разів — зациклення");
+        string cut = RepetitionGuard.TrimLoop(list);
+        Check(log, cut.StartsWith("План роботи") && cut.Length < 250, $"повтори обрізано ({list.Length} → {cut.Length} символів)");
+        Check(log, RepetitionGuard.IsLooping("Відповідь: " + string.Concat(Enumerable.Repeat("і так далі, ", 80))), "фраза по колу без переносів — зациклення");
+        string code = string.Join(nl, Enumerable.Range(1, 60).Select(i => "button" + i + " = Button(root, text='" + i + "', command=press" + i + ")"));
+        Check(log, !RepetitionGuard.IsLooping(code), "схожі, але різні рядки коду — не зациклення");
+        Check(log, !RepetitionGuard.IsLooping("Заголовок" + nl + new string('-', 600)), "довга лінія з рисок — не зациклення");
+        string normal = string.Join(nl, Enumerable.Range(1, 30).Select(i => "Крок " + i + " описує окрему дію номер " + i * 7 + " у цьому плані."));
+        Check(log, !RepetitionGuard.IsLooping(normal), "звичайний план з різних кроків — не зациклення");
+    }
+
     async Task ChatFeaturesTestAsync(Action<string> log, Func<string, int, Task> shot)
     {
         log("── Функції чату ──");
@@ -75,7 +92,7 @@ public partial class MainWindow
         Check(log, ChatStore.Open(branchId!) == null && ChatStore.Open(keep) != null, "видалення гілки не чіпає основний чат");
 
         // Вкладений файл
-        string file = Path.Combine(Path.GetTempPath(), "openforge-test-note.txt");
+        string file = Path.Combine(Path.GetTempPath(), $"openforge-test-note-{Environment.ProcessId}.txt");
         File.WriteAllText(file, "Секретне слово сьогодні: ГАРБУЗ.");
         vm.Chat.NewChat();
         vm.Chat.AddFiles([file]);
@@ -155,7 +172,7 @@ public partial class MainWindow
     }
 
     /// <summary>Сесії «Коду», як у Claude Code: нова сесія посередині, кілька сесій в одній папці, відкриття й видалення.</summary>
-    async Task CodeSessionsTestAsync(Action<string> log, Func<string, int, Task> shot, string proj)
+    async Task CodeSessionsTestAsync(Action<string> log, Func<string, int, Task> shot, string proj, string proj2)
     {
         log("── Сесії «Коду» ──");
         var first = vm.CodeSessions.FirstOrDefault(s => Core.Agent.AgentSessions.SameFolder(s.Folder, proj));
@@ -168,8 +185,6 @@ public partial class MainWindow
         Check(log, vm.CodeSession != null && Core.Agent.AgentSessions.SameFolder(vm.CodeSession.Folder, proj), "нова сесія бере останню папку");
         await shot("code-new-session", 700);
 
-        string proj2 = Path.Combine(Path.GetTempPath(), "AgentTest2");
-        if (Directory.Exists(proj2)) Directory.Delete(proj2, true);
         Directory.CreateDirectory(proj2);
         vm.SetCodeFolder(proj2);
         await Task.Delay(500);
@@ -177,7 +192,7 @@ public partial class MainWindow
 
         if (codePage != null)
         {
-            string feed = await codePage.SelfTestAsync("Створи файл note.txt з текстом «два».", TimeSpan.FromMinutes(4));
+            string feed = await codePage.SelfTestAsync("Створи файл note.txt з текстом «два».", TimeSpan.FromMinutes(2));
             log("  друга сесія: " + feed.Replace('\n', ' ')[..Math.Min(feed.Length, 300)]);
         }
         await Task.Delay(800);
@@ -243,5 +258,5 @@ public partial class MainWindow
         vm.RefreshUserName();
     }
 
-    static string Short(string s) => s.Length > 40 ? s[..40] + "…" : s;
+    static string Short(string s, int max = 40) => s.Length > max ? s[..max] + "…" : s;
 }

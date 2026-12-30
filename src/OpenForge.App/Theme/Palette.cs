@@ -1,4 +1,4 @@
-// Open Forge — палітра в стилі Claude (теплий папір, графіт і «глиняний» акцент) для світлої й темної теми.
+// Open Forge — палітра Open Forge (теплий папір, графіт і вогняний акцент Іскрика) для світлої й темної теми.
 // Кожен колір стає ресурсом «Brush.<Назва>» (SolidColorBrush) і «Color.<Назва>»; у XAML — {DynamicResource Brush.Accent}.
 using System.Windows.Media;
 
@@ -30,10 +30,10 @@ public static class Palette
     /// <summary>Усі кольори інтерфейсу. Назви — ролі, а не відтінки: так тему легко змінити в одному місці.</summary>
     public static readonly IReadOnlyDictionary<string, Pair> Colors = new Dictionary<string, Pair>
     {
-        // Акценти — теплий «глиняний» помаранчевий і приглушені кольори, як у Claude
-        ["Accent"] = P("#C96442", "#D97757"),
-        ["AccentHover"] = P("#B5583A", "#E08A6D"),
-        ["AccentPressed"] = P("#A14E33", "#C96442"),
+        // Акцент — вогняно-помаранчевий, як Іскрик (маскот Open Forge); решта кольорів приглушені
+        ["Accent"] = P("#CF4E17", "#E5682A"),
+        ["AccentHover"] = P("#B94413", "#F07D42"),
+        ["AccentPressed"] = P("#A23A0F", "#CF5A20"),
         ["OnAccent"] = P("#FFFFFF", "#FFFFFF"),
         ["Success"] = P("#4E8A5A", "#6CB57F"),
         ["Danger"] = P("#C2412D", "#E5675A"),
@@ -59,7 +59,7 @@ public static class Palette
         ["TextPrimary"] = P("#141413", "#FAF9F5"),
         ["TextSecondary"] = P("#73726C", "#C2C0B6"),
         ["TextTertiary"] = P("#9C9A92", "#85837C"),
-        ["TextOnAccentSoft"] = P("#A84F33", "#E8A48A"),
+        ["TextOnAccentSoft"] = P("#B0410F", "#FFAE7A"),
 
         // Лінії й стани
         ["Separator"] = P(Rgba(31, 30, 29, 0.10), Rgba(250, 249, 245, 0.09)),
@@ -68,7 +68,7 @@ public static class Palette
         ["Hover"] = P(Rgba(31, 30, 29, 0.05), Rgba(250, 249, 245, 0.06)),
         ["Pressed"] = P(Rgba(31, 30, 29, 0.09), Rgba(250, 249, 245, 0.10)),
         ["Selected"] = P(Rgba(31, 30, 29, 0.07), Rgba(250, 249, 245, 0.08)),
-        ["FocusRing"] = P(Rgba(201, 100, 66, 0.35), Rgba(217, 119, 87, 0.5)),
+        ["FocusRing"] = P(Rgba(207, 78, 23, 0.35), Rgba(229, 104, 42, 0.5)),
         ["SegmentTrack"] = P(Rgba(31, 30, 29, 0.06), Rgba(250, 249, 245, 0.07)),
         ["SegmentThumb"] = P("#FFFFFF", "#3D3D3A"),
         ["ToggleOff"] = P(Rgba(31, 30, 29, 0.18), Rgba(250, 249, 245, 0.22)),

@@ -172,8 +172,12 @@ public sealed class CodePage : UserControl
         // ── Порожня сесія: привітання над полем і підказки під ним (поле — посередині, як у Claude Code) ──
         greeting = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(32, 0, 32, 26) };
         var greetRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-        var greetIcon = new Icon { Kind = "SquareTerminal", Size = 30, StrokeWidth = 1.6, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 14, 0) };
-        greetIcon.SetResourceReference(Icon.ForegroundProperty, "Brush.Accent");
+        var greetIcon = new Image
+        {
+            Source = new BitmapImage(new Uri("pack://application:,,,/OpenForge;component/Assets/mascot.png")),
+            Height = 44, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 2),
+        };
+        RenderOptions.SetBitmapScalingMode(greetIcon, BitmapScalingMode.HighQuality);
         greetRow.Children.Add(greetIcon);
         greetRow.Children.Add(Kit.Text("Над чим працюємо?", "Text.Greeting", wrap: false));
         greeting.Children.Add(greetRow);

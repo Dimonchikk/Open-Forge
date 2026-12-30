@@ -232,7 +232,9 @@
         <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="32,0,32,26"
                     Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                <c:Icon Kind="Sparkles" Size="30" StrokeWidth="1.6" Foreground="{DynamicResource Brush.Accent}" VerticalAlignment="Center" Margin="0,2,14,0" />
+                <!-- Іскрик — маскот Open Forge (tools/make_mascot.ps1). -->
+                <Image Source="pack://application:,,,/OpenForge;component/Assets/mascot.png" Height="44" VerticalAlignment="Center" Margin="0,0,14,2"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
                 <TextBlock x:Name="GreetingText" Text="Добрий день" Style="{StaticResource Text.Greeting}" VerticalAlignment="Center" TextWrapping="NoWrap" />
             </StackPanel>
         </StackPanel>
