@@ -548,7 +548,7 @@ public sealed partial class ChatViewModel : ObservableObject
         var sources = new List<string>();
         int fileTokens = 0;
         string lastUser = history.LastOrDefault(m => m.Role == "user")?.Content ?? "";
-        if (settings.UseKnowledge && lastUser.Length > 0 && KnowledgeIndex.HasDocuments)
+        if (settings.ExtraTools && settings.UseKnowledge && lastUser.Length > 0 && KnowledgeIndex.HasDocuments)
         {
             var hits = KnowledgeIndex.Search(lastUser, 4);
             if (hits.Count > 0)

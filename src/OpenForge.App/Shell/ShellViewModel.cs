@@ -8,6 +8,7 @@ using OpenForge.App.Theme;
 using OpenForge.Core.Hardware;
 using OpenForge.Core.Ollama;
 using System.IO;
+using OpenForge.Core.Chat;
 using OpenForge.Core.Storage;
 
 namespace OpenForge.App.Shell;
@@ -47,12 +48,18 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Chat.OpenCatalogRequested += () => Page = Page.Models;
         Chat.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(global::OpenForge.App.Chat.ChatViewModel.CurrentId))
+            {
+                OnPropertyChanged(nameof(ToolbarTitle));
+                TrackPlace();
+            }
             if (e.PropertyName is nameof(global::OpenForge.App.Chat.ChatViewModel.Title) or nameof(global::OpenForge.App.Chat.ChatViewModel.ProjectName))
                 OnPropertyChanged(nameof(ToolbarTitle));
             if (e.PropertyName == nameof(global::OpenForge.App.Chat.ChatViewModel.Busy)) RefreshMemory();
         };
         CompactRequested += () => _ = Chat.CompactConversationCommand.ExecuteAsync(null);
         Memory.Limit = SettingsStore.Current.ContextSize;
+        TrackPlace();
         ollamaTimer.Tick += async (_, _) => await RefreshOllamaAsync();
         ollamaTimer.Start();
         _ = RefreshOllamaAsync();
@@ -96,9 +103,122 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasPageAction));
         OnPropertyChanged(nameof(ToolbarTitle));
         OnPropertyChanged(nameof(IsChatPage));
+        OnPropertyChanged(nameof(IsCodePage));
+        OnPropertyChanged(nameof(InspectorShown));
+        TrackPlace();
     }
 
     public bool IsChatPage => Page == Page.Chat;
+    public bool IsCodePage => Page == Page.Code;
+
+    /// <summary>Права панель (кроки й файли агента) є лише в «Коді».</summary>
+    public bool InspectorShown => InspectorOpen && IsCodePage;
+
+    /// <summary>Чи показувати Знання, Порівняння й Пристрої.</summary>
+    public bool ExtraTools => SettingsStore.Current.ExtraTools;
+
+    // ── Закріплені чати: згорнуті чи ні ──
+
+    public bool PinnedOpen => !SettingsStore.Current.PinnedCollapsed;
+    public string PinnedArrow => PinnedOpen ? "ChevronDown" : "ChevronRight";
+
+    [RelayCommand]
+    void TogglePinned()
+    {
+        SettingsStore.Update(s => s.PinnedCollapsed = !s.PinnedCollapsed);
+        OnPropertyChanged(nameof(PinnedOpen));
+        OnPropertyChanged(nameof(PinnedArrow));
+    }
+
+    // ── «Назад» і «Вперед» ──
+
+    /// <summary>Місце в програмі: розділ і відкритий у ньому чат чи сесія.</summary>
+    sealed record Place(Page Page, string? Id);
+
+    readonly List<Place> places = [];
+    int placeIndex = -1;
+    bool trackQueued, travelling;
+
+    Place Here() => new(Page, Page switch
+    {
+        Page.Chat => Chat.CurrentId,
+        Page.Code => CodeSession is { Feed.Count: > 0 } s ? s.Id : null,
+        _ => null,
+    });
+
+    /// <summary>Запам'ятати місце після переходу. Кілька змін поспіль (відкрився чат, тоді розділ) — це один перехід.</summary>
+    void TrackPlace()
+    {
+        if (trackQueued) return;
+        trackQueued = true;
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            trackQueued = false;
+            RecordPlace();
+        }, System.Windows.Threading.DispatcherPriority.Background);
+    }
+
+    void RecordPlace()
+    {
+        var here = Here();
+        if (travelling || placeIndex >= 0 && places[placeIndex] == here) { travelling = false; }
+        else
+        {
+            // Порожній чат, у якому щойно з'явилося перше повідомлення, — те саме місце, а не нове.
+            if (placeIndex >= 0 && places[placeIndex] is { Id: null } p && p.Page == here.Page && here.Page is Page.Chat or Page.Code && here.Id != null)
+                places.RemoveRange(placeIndex, places.Count - placeIndex);
+            else if (placeIndex >= 0) places.RemoveRange(placeIndex + 1, places.Count - placeIndex - 1);
+            places.Add(here);
+            if (places.Count > 60) places.RemoveAt(0);
+            placeIndex = places.Count - 1;
+        }
+        GoBackCommand.NotifyCanExecuteChanged();
+        GoForwardCommand.NotifyCanExecuteChanged();
+    }
+
+    bool CanGoBack() => placeIndex > 0;
+    bool CanGoForward() => placeIndex >= 0 && placeIndex < places.Count - 1;
+
+    [RelayCommand(CanExecute = nameof(CanGoBack))]
+    void GoBack() => Travel(-1);
+
+    [RelayCommand(CanExecute = nameof(CanGoForward))]
+    void GoForward() => Travel(+1);
+
+    void Travel(int step)
+    {
+        // Чати й сесії, які вже видалено, пропускаємо.
+        int target = placeIndex + step;
+        while (target >= 0 && target < places.Count && !Exists(places[target])) target += step;
+        if (target < 0 || target >= places.Count) return;
+        placeIndex = target;
+        var p = places[target];
+        travelling = true;
+        if (p.Page == Page.Chat && p.Id != Chat.CurrentId)
+        {
+            if (p.Id == null) Chat.NewChat();
+            else Chat.Open(p.Id);
+        }
+        else if (p.Page == Page.Code && p.Id != Here().Id && !(p.Id == null && Page != Page.Code && CodeSession is { Feed.Count: 0 }))
+        {
+            if (p.Id == null) NewCodeSession();
+            else OpenCodeSession(p.Id);
+        }
+        Page = p.Page;
+        TrackPlace();
+        GoBackCommand.NotifyCanExecuteChanged();
+        GoForwardCommand.NotifyCanExecuteChanged();
+    }
+
+    static bool Exists(Place p) => p.Id == null || (p.Page == Page.Chat ? ChatStore.Open(p.Id) != null : p.Page != Page.Code || Core.Agent.AgentSessions.Load(p.Id) != null);
+
+    /// <summary>Вийти з «Налаштувань» чи каталогу моделей: туди, звідки прийшли, а якщо нікуди — у чат.</summary>
+    [RelayCommand]
+    void Leave()
+    {
+        if (CanGoBack()) GoBack();
+        else Page = IsCodeMode ? Page.Code : Page.Chat;
+    }
 
     /// <summary>Показати повідомлення про помилку вгорі вікна.</summary>
     public void ShowError(string text) => Error = text;
@@ -108,12 +228,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         // Розділи з власним великим заголовком не дублюють його на панелі інструментів.
         // Чат у проєкті — «Проєкт / Назва чату», як у Claude.
-        get => Page == Page.Chat ? (Chat.ProjectName is { } project ? project + "  /  " + Chat.Title : Chat.Title)
+        // Порожній новий чат — без назви: привітання й так посередині.
+        get => Page == Page.Chat ? (Chat.CurrentId == null ? Chat.ProjectName ?? ""
+                                    : Chat.ProjectName is { } project ? project + "  /  " + Chat.Title : Chat.Title)
              : Page == Page.Code ? (CodeSession is { } s && s.Feed.Count > 0 ? s.Title : "")
              : "";
     }
 
-    /// <summary>Ім'я користувача Windows для рядка профілю внизу бічного меню (як у Claude).</summary>
+    /// <summary>Ім'я користувача Windows для рядка профілю внизу бічного меню .</summary>
     public string UserName => DisplayName();
 
     /// <summary>Перша літера імені — у кружечку профілю.</summary>
@@ -159,7 +281,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     // ── Бічне меню й права панель ──
 
     [ObservableProperty] bool sidebarOpen;
-    [ObservableProperty] bool inspectorOpen;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InspectorShown))]
+    bool inspectorOpen;
 
     bool autoSidebar;
 
@@ -273,12 +397,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         RefreshProjects();
     }
 
-    // ── Сесії агента (як у Claude Code): кілька сесій, у кожної — своя папка ──
+    // ── Сесії агента (нової сесії): кілька сесій, у кожної — своя папка ──
 
     /// <summary>Відкрита сесія «Коду». Порожня сесія (без завдань) ще не збережена на диск.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ToolbarTitle))]
     Core.Agent.AgentSessionData? codeSession;
+
+    partial void OnCodeSessionChanged(Core.Agent.AgentSessionData? value) => TrackPlace();
 
     /// <summary>Збережені сесії для бічного меню.</summary>
     public System.Collections.ObjectModel.ObservableCollection<Core.Agent.AgentSessionSummary> CodeSessions { get; } = [];

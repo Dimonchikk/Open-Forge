@@ -95,6 +95,9 @@ public sealed partial class AgentRunner
     public Func<string, string, Task<bool>> Confirm { get; set; } = (_, _) => Task.FromResult(false);
 
     // Події йдуть з фонового потоку — інтерфейс сам переносить їх у свій.
+    /// <summary>Скільки токенів зайнято: інструкція, інструменти, розмова (після кожного кроку).</summary>
+    public event Action<int, int, int>? MemoryUsed;
+
     /// <summary>Текст поточної відповіді замінено цілком (після обрізання повторів).</summary>
     public event Action<string>? TextReset;
 
@@ -521,6 +524,12 @@ public sealed partial class AgentRunner
                     TextReceived?.Invoke(text);
                 }
                 if (chunk.ToolCalls is { Count: > 0 } tc) calls.AddRange(tc);
+                if (chunk.Done && !chunk.Looped)
+                {
+                    // Ollama рахує весь запит разом; інструкцію й інструменти оцінюємо за довжиною (≈ 4 символи на токен).
+                    int instruction = system.Length / 4, tools = Tools.ToJsonString().Length / 4;
+                    MemoryUsed?.Invoke(instruction, tools, Math.Max(0, chunk.PromptTokens + chunk.AnswerTokens - instruction - tools));
+                }
                 if (chunk.Looped)
                 {
                     // Модель зациклилась: обрізати повтори в тексті й на екрані.

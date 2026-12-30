@@ -19,6 +19,12 @@ public sealed class AppSettings
     public double SidebarWidth { get; set; } = 260;
     public bool SidebarCollapsed { get; set; }
 
+    /// <summary>Чи згорнуто групу «Закріплені» в бічному меню.</summary>
+    public bool PinnedCollapsed { get; set; }
+
+    /// <summary>Показувати додаткові інструменти: Знання, Порівняння, Пристрої. Без них лишаються «Чат», «Код» і моделі.</summary>
+    public bool ExtraTools { get; set; }
+
     /// <summary>Положення й розмір головного вікна (0 — за замовчуванням).</summary>
     public double WindowLeft { get; set; }
     public double WindowTop { get; set; }

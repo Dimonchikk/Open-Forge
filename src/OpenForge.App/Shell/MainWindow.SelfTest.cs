@@ -42,8 +42,10 @@ public partial class MainWindow
             if (vm.Chat.Models.Count == 0) return;
             vm.Chat.Model = vm.Chat.Models.FirstOrDefault(m => m.Contains("qwen")) ?? vm.Chat.Models[0];
 
+            if (Part("window")) await WindowTestAsync(Log, dir);
             if (Part("library"))
             {
+                SettingsStore.Update(s => s.ExtraTools = true);   // «Знання» належать до додаткових інструментів
                 LoopGuardTest(Log);
                 await LibraryTestAsync(Log, Shot, temp);
             }
@@ -105,10 +107,10 @@ public partial class MainWindow
         string id = vm.Chat.CurrentId!;
         vm.Chat.TogglePin(id);
         await Task.Delay(300);
-        Check(log, vm.Chat.Pinned.Any(c => c.Id == id) && vm.Chat.Recent.All(c => c.Id != id), "«Додати в обрані» переносить чат в «Обрані»");
+        Check(log, vm.Chat.Pinned.Any(c => c.Id == id) && vm.Chat.Recent.All(c => c.Id != id), "«Закріпити» переносить чат у «Закріплені»");
         vm.Chat.TogglePin(id);
         await Task.Delay(300);
-        Check(log, vm.Chat.Pinned.All(c => c.Id != id) && vm.Chat.Recent.Any(c => c.Id == id), "«Прибрати з обраних» повертає в «Недавні»");
+        Check(log, vm.Chat.Pinned.All(c => c.Id != id) && vm.Chat.Recent.Any(c => c.Id == id), "«Відкріпити» повертає в «Недавні»");
         vm.Chat.SetFolder(id, "Навчання");
         await Task.Delay(300);
         Check(log, vm.Chat.Folders.Any(f => f.Name == "Навчання" && f.Chats.Any(c => c.Id == id)), "чат у папці");
@@ -179,6 +181,7 @@ public partial class MainWindow
     async Task CompareTestAsync(Action<string> log, Func<string, int, Task> shot)
     {
         log("── Моделі, порівняння, пристрої, налаштування ──");
+        SettingsStore.Update(s => s.ExtraTools = true);
         vm.Page = Page.Models;
         await shot("models-installed", 2500);
         vm.Page = Page.Compare;

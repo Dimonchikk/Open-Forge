@@ -34,7 +34,7 @@ public partial class MainWindow : AppWindow
         ShowPage(vm.Page);
 
         Sidebar.Width = vm.SidebarOpen ? SidebarWidth : 0;
-        Inspector.Width = vm.InspectorOpen ? InspectorWidth : 0;
+        Inspector.Width = vm.InspectorShown ? InspectorWidth : 0;
         SyncNav(vm.Page);
         vm.PropertyChanged += OnVmChanged;
         vm.InstallOllamaRequested += () => _ = ShowInstallOllamaAsync();
@@ -94,7 +94,7 @@ public partial class MainWindow : AppWindow
     void SizeArtifact()
     {
         if (ArtifactHost.Visibility != Visibility.Visible) return;
-        double area = ActualWidth - (vm.SidebarOpen ? SidebarWidth : 0) - (vm.InspectorOpen ? InspectorWidth : 0);
+        double area = ActualWidth - (vm.SidebarOpen ? SidebarWidth : 0) - (vm.InspectorShown ? InspectorWidth : 0);
         ArtifactHost.Width = Math.Clamp(area * 0.5, 320, 900);
     }
 
@@ -129,7 +129,7 @@ public partial class MainWindow : AppWindow
         }
         FrameworkElement view = page switch
         {
-            Page.Chat => chatPage ??= new ChatPage { DataContext = vm.Chat },
+            Page.Chat => chatPage ??= NewChatPage(),
             Page.Settings => settingsPage ??= new SettingsPage(),
             Page.Models => modelsPage ??= new ModelsPage { DataContext = vm.Models },
             Page.Knowledge => knowledgePage ??= new KnowledgePage(vm),
@@ -142,6 +142,13 @@ public partial class MainWindow : AppWindow
             _ => emptyPage,
         };
         if (!ReferenceEquals(PageHost.Content, view)) PageHost.Content = view;
+    }
+
+    ChatPage NewChatPage()
+    {
+        var page = new ChatPage { DataContext = vm.Chat };
+        page.Connect(vm);
+        return page;
     }
 
     // ── Чати в бічному меню (меню правою кнопкою) ──
@@ -220,7 +227,7 @@ public partial class MainWindow : AppWindow
             menu.Items.Add(m);
             return m;
         }
-        Item(pinned ? "Прибрати з обраних" : "Додати в обрані", "Star", OnPinChat);
+        Item(pinned ? "Відкріпити" : "Закріпити", "Pin", OnPinChat);
         Item("Перейменувати…", "Pencil", OnRenameChat);
         var project = new System.Windows.Controls.MenuItem { Header = "Додати в проєкт", Tag = id };
         Ui.SetIcon(project, "FolderOpen");
@@ -295,21 +302,6 @@ public partial class MainWindow : AppWindow
     }
 
     // ── Експорт ──
-
-    void OnExportMenu(object sender, RoutedEventArgs e)
-    {
-        if (vm.Chat.CurrentId == null)
-        {
-            vm.ShowNotice("Цей чат ще порожній — нічого зберігати.");
-            return;
-        }
-        OpenMenu(ExportButton);
-    }
-
-    void OnExportCurrent(object sender, RoutedEventArgs e)
-    {
-        if (vm.Chat.CurrentId is { } id && sender is System.Windows.Controls.MenuItem { Tag: string format }) _ = ExportAsync(id, format);
-    }
 
     void OnExportChat(object sender, RoutedEventArgs e)
     {
@@ -427,8 +419,8 @@ public partial class MainWindow : AppWindow
             case nameof(ShellViewModel.SidebarOpen):
                 Slide(Sidebar, vm.SidebarOpen ? SidebarWidth : 0);
                 break;
-            case nameof(ShellViewModel.InspectorOpen):
-                Slide(Inspector, vm.InspectorOpen ? InspectorWidth : 0);
+            case nameof(ShellViewModel.InspectorShown):
+                Slide(Inspector, vm.InspectorShown ? InspectorWidth : 0);
                 break;
         }
     }
@@ -454,7 +446,7 @@ public partial class MainWindow : AppWindow
         }
         // Права панель не повинна стискати розділ вужче за MinContent — тоді вона закривається.
         double content = ActualWidth - (vm.SidebarOpen ? SidebarWidth : 0) - InspectorWidth;
-        if (vm.InspectorOpen && content < MinContent) vm.InspectorOpen = false;
+        if (vm.InspectorShown && content < MinContent) vm.InspectorOpen = false;
     }
 
     // ── Меню профілю (як у Claude): налаштування, інструменти, тема ──
@@ -520,6 +512,15 @@ public partial class MainWindow : AppWindow
         Bind(Key.B, ModifierKeys.Control, () => { autoCollapsed = false; vm.SidebarOpen = !vm.SidebarOpen; });
         Bind(Key.I, ModifierKeys.Control, () => vm.InspectorOpen = !vm.InspectorOpen);
         Bind(Key.OemComma, ModifierKeys.Control, () => vm.Page = Page.Settings);
+        // Esc у «Налаштуваннях» чи каталозі моделей — вийти туди, звідки прийшли.
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || Sheets.IsSheetOpen || vm.Page is not (Page.Settings or Page.Models)) return;
+            e.Handled = true;
+            vm.LeaveCommand.Execute(null);
+        };
+        Bind(Key.Left, ModifierKeys.Alt, () => vm.GoBackCommand.Execute(null));
+        Bind(Key.Right, ModifierKeys.Alt, () => vm.GoForwardCommand.Execute(null));
         Bind(Key.D1, ModifierKeys.Control, () => vm.ModeIndex = 0);
         Bind(Key.D2, ModifierKeys.Control, () => vm.ModeIndex = 1);
         Bind(Key.F, ModifierKeys.Control, () =>
@@ -549,7 +550,7 @@ public partial class MainWindow : AppWindow
             new("Обрати папку проєкту", "Код", "FolderOpen", Tone.Teal, "", "папка проєкт агент", () => vm.PickProjectCommand.Execute(null)),
         };
 
-        foreach (var info in Pages.All.Values)
+        foreach (var info in Pages.All.Values.Where(i => vm.ExtraTools || !Pages.Extra.Contains(i.Page)))
             list.Add(new(info.Title, "Розділ", info.Icon, Enum.Parse<Tone>(info.Tone),
                 info.Page == Page.Settings ? "Ctrl+," : "", info.EmptyTitle, () => vm.Page = info.Page));
 

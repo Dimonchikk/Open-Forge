@@ -1,10 +1,10 @@
 # Open Forge — знімки екрана всіх розділів (світла й темна тема) для перевірки дизайну. Запуск вручну.
 name: Знімки
 
-# Запускається пушем у гілку «shots» (git push -f origin HEAD:shots).
+# Запускається пушем у гілку «shots» (знімки йдуть у «shots-out») або «claude-style-*» (знімки — внизу запуску, в «Artifacts»).
 on:
   push:
-    branches: [shots]
+    branches: [shots, 'claude-style-*']
 
 permissions:
   contents: write
@@ -56,8 +56,22 @@ jobs:
           $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/selftest', "`"$dir`"" -PassThru
           if (-not $p.WaitForExit(1200000)) { $p.Kill(); Add-Content "$dir\report.txt" 'TIMEOUT всієї самоперевірки' }
           Get-Content "$dir\report.txt" -Encoding UTF8
+      - name: Зберегти звіт, знімки й програму
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest
+          path: |
+            shots
+            publish/OpenForge.exe
+      - name: Підсумок
+        if: always()
+        shell: bash
+        run: |
+          grep -aE "FAIL|TIMEOUT|ПОМИЛКА" shots/report.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
+          grep -aq "ГОТОВО" shots/report.txt && ! grep -aqE "FAIL|TIMEOUT" shots/report.txt
       - name: Викласти знімки в гілку shots-out
-        if: success()
+        if: success() && github.ref == 'refs/heads/shots'
         shell: bash
         run: |
           cd shots

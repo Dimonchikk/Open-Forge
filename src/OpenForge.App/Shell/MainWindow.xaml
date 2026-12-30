@@ -1,4 +1,4 @@
-<!-- Open Forge — головне вікно, як у Claude: ліворуч бічне меню з перемикачем «Чат / Код», посередині — розділ,
+<!-- Open Forge — головне вікно: ліворуч бічне меню з перемикачем «Чат / Код», посередині — розділ,
      праворуч — панель «Середовище / Пам'ять розмови / Прогрес / Результати». Панель інструментів зливається з заголовком. -->
 <shell:AppWindow x:Class="OpenForge.App.Shell.MainWindow"
                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -12,6 +12,13 @@
         <BooleanToVisibilityConverter x:Key="Visible" />
         <c:InvertVisibilityConverter x:Key="InvertVisible" />
         <c:TextVisibilityConverter x:Key="TextVisible" />
+
+        <!-- Підпис групи в бічному меню: «Закріплені», «Недавні», «Сесії». -->
+        <Style x:Key="Side.Caption" TargetType="TextBlock" BasedOn="{StaticResource Text.Secondary}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Margin" Value="10,16,0,4" />
+        </Style>
 
         <!-- Підпис зі значенням навантаження: «Процесор ··· 23 %». -->
         <Style x:Key="Load.Caption" TargetType="TextBlock" BasedOn="{StaticResource Text.Caption}">
@@ -45,13 +52,13 @@
                 <DockPanel.ContextMenu>
                     <ContextMenu>
                         <MenuItem Header="Перейменувати…" c:Ui.Icon="Pencil" Click="OnRenameChat" Tag="{Binding Id}" />
-                        <MenuItem c:Ui.Icon="Star" Click="OnPinChat" Tag="{Binding Id}">
+                        <MenuItem c:Ui.Icon="Pin" Click="OnPinChat" Tag="{Binding Id}">
                             <MenuItem.Style>
                                 <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
-                                    <Setter Property="Header" Value="Додати в обрані" />
+                                    <Setter Property="Header" Value="Закріпити" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Pinned}" Value="True">
-                                            <Setter Property="Header" Value="Прибрати з обраних" />
+                                            <Setter Property="Header" Value="Відкріпити" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -87,6 +94,7 @@
         </DataTemplate>
     </shell:AppWindow.Resources>
 
+    <Grid>
     <c:SheetHost x:Name="Sheets">
         <Grid>
             <Grid.ColumnDefinitions>
@@ -105,21 +113,36 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- Назва програми в смузі заголовка (за неї можна тягнути вікно). -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
-                        <Image Source="pack://application:,,,/OpenForge;component/Assets/mascot.png" Height="22" Margin="0,0,8,0" />
-                        <TextBlock Text="Open Forge" Style="{StaticResource Text.Headline}" FontFamily="{StaticResource Font.Reading}" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <!-- Смуга заголовка (за порожнє місце можна тягнути вікно): сховати меню, назад, вперед; праворуч — «Чат / Код». -->
+                    <DockPanel Margin="10,0,12,0">
+                        <c:SegmentedControl x:Name="ModeSwitch" DockPanel.Dock="Right" VerticalAlignment="Center" Width="84" HorizontalAlignment="Right"
+                                            SelectedIndex="{Binding ModeIndex, Mode=TwoWay}" WindowChrome.IsHitTestVisibleInChrome="True">
+                            <c:SegmentedItem MinWidth="0" Padding="0" ToolTip="Чат (Ctrl+1)" AutomationProperties.Name="Чат">
+                                <c:Icon Kind="MessageSquare" Size="15" />
+                            </c:SegmentedItem>
+                            <c:SegmentedItem MinWidth="0" Padding="0" ToolTip="Код (Ctrl+2)" AutomationProperties.Name="Код">
+                                <c:Icon Kind="SquareTerminal" Size="15" />
+                            </c:SegmentedItem>
+                        </c:SegmentedControl>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="PanelLeft" Command="{Binding ToggleSidebarCommand}"
+                                    ToolTip="Сховати меню (Ctrl+B)" WindowChrome.IsHitTestVisibleInChrome="True" />
+                            <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="ChevronLeft" Command="{Binding GoBackCommand}"
+                                    ToolTip="Назад (Alt+←)" WindowChrome.IsHitTestVisibleInChrome="True" />
+                            <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="ChevronRight" Command="{Binding GoForwardCommand}"
+                                    ToolTip="Вперед (Alt+→)" WindowChrome.IsHitTestVisibleInChrome="True" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Іскрик і назва програми. -->
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="17,2,0,12">
+                        <Image Source="pack://application:,,,/OpenForge;component/Assets/mascot.png" Height="24" Margin="0,0,9,0" />
+                        <TextBlock Text="Open Forge" Style="{StaticResource Text.Headline}" FontFamily="{StaticResource Font.Reading}" FontSize="18"
+                                   FontWeight="SemiBold" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <!-- Перемикач режимів «Чат / Код». -->
-                    <c:SegmentedControl Grid.Row="1" Margin="12,0,12,10" HorizontalAlignment="Stretch"
-                                        SelectedIndex="{Binding ModeIndex, Mode=TwoWay}">
-                        <c:SegmentedItem Content="Чат" />
-                        <c:SegmentedItem Content="Код" />
-                    </c:SegmentedControl>
-
                     <StackPanel Grid.Row="2" Margin="12,0,12,0">
-                        <!-- «Новий чат» — як у Claude: кругла кнопка з плюсом кольору акценту. -->
+                        <!-- «Новий чат» / «Нова сесія»: плюс кольору Іскрика. -->
                         <Button Style="{StaticResource Button.Ghost}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                 Command="{Binding NewItemCommand}" ToolTip="Ctrl+N" Margin="-2,0,-2,6" Padding="6,4,8,4">
                             <StackPanel Orientation="Horizontal">
@@ -135,13 +158,13 @@
 
                     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="8,0,8,0" Margin="0,4,0,0">
                         <StackPanel>
-                            <!-- Режим «Чат» — як у Claude: Чати, Проєкти, Артефакти; далі «Обрані» й «Недавні». -->
+                            <!-- Режим «Чат»: пошук, проєкти, артефакти; далі закріплені й недавні розмови. -->
                             <StackPanel Visibility="{Binding IsCodeMode, Converter={StaticResource InvertVisible}}">
                                 <ListBox x:Name="ChatNav" Style="{StaticResource Sidebar.List}" Margin="0,4,0,0">
                                     <ListBoxItem Tag="{x:Static shell:Page.Chats}">
                                         <StackPanel Orientation="Horizontal">
-                                            <c:Icon Kind="MessageSquare" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,10,0" />
-                                            <TextBlock Text="Чати" />
+                                            <c:Icon Kind="Search" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,10,0" />
+                                            <TextBlock Text="Пошук" />
                                         </StackPanel>
                                     </ListBoxItem>
                                     <ListBoxItem Tag="{x:Static shell:Page.Projects}">
@@ -157,12 +180,21 @@
                                         </StackPanel>
                                     </ListBoxItem>
                                 </ListBox>
-                                <c:TrackedText Text="Обрані" Style="{StaticResource Sidebar.Header}"
-                                               Visibility="{Binding Chat.HasPinned, Converter={StaticResource Visible}}" />
-                                <ListBox x:Name="PinnedChats" Style="{StaticResource Sidebar.List}" ItemsSource="{Binding Chat.Pinned}"
-                                         ItemTemplate="{StaticResource ChatRow}" SelectedValuePath="Id" SelectedValue="{Binding Chat.CurrentId, Mode=TwoWay}"
-                                         Visibility="{Binding Chat.HasPinned, Converter={StaticResource Visible}}" />
-                                <c:TrackedText Text="Папки" Style="{StaticResource Sidebar.Header}"
+                                <!-- Закріплені: клік по назві згортає й розгортає список. -->
+                                <StackPanel Visibility="{Binding Chat.HasPinned, Converter={StaticResource Visible}}">
+                                    <Button Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Margin="2,12,0,2" Padding="8,2,8,2" MinHeight="24"
+                                            Command="{Binding TogglePinnedCommand}" ToolTip="Згорнути чи розгорнути">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Закріплені" Style="{StaticResource Text.Secondary}" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+                                            <c:Icon Kind="{Binding PinnedArrow}" Size="12" Margin="5,1,0,0" VerticalAlignment="Center"
+                                                    Foreground="{DynamicResource Brush.TextSecondary}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <ListBox x:Name="PinnedChats" Style="{StaticResource Sidebar.List}" ItemsSource="{Binding Chat.Pinned}"
+                                             ItemTemplate="{StaticResource ChatRow}" SelectedValuePath="Id" SelectedValue="{Binding Chat.CurrentId, Mode=TwoWay}"
+                                             Visibility="{Binding PinnedOpen, Converter={StaticResource Visible}}" />
+                                </StackPanel>
+                                <TextBlock Text="Папки" Style="{StaticResource Side.Caption}"
                                                Visibility="{Binding Chat.HasFolders, Converter={StaticResource Visible}}" />
                                 <ItemsControl ItemsSource="{Binding Chat.Folders}" Visibility="{Binding Chat.HasFolders, Converter={StaticResource Visible}}">
                                     <ItemsControl.ItemTemplate>
@@ -196,7 +228,7 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <c:TrackedText Text="Недавні" Style="{StaticResource Sidebar.Header}" />
+                                <TextBlock Text="Недавні" Style="{StaticResource Side.Caption}" />
                                 <ListBox x:Name="RecentChats" Style="{StaticResource Sidebar.List}" ItemsSource="{Binding Chat.Recent}"
                                          ItemTemplate="{StaticResource ChatRow}" SelectedValuePath="Id" SelectedValue="{Binding Chat.CurrentId, Mode=TwoWay}"
                                          Visibility="{Binding Chat.HasRecent, Converter={StaticResource Visible}}" />
@@ -209,7 +241,7 @@
 
                             <!-- Режим «Код» — як у Claude Code: список сесій (назва — перше завдання, нижче папка). -->
                             <StackPanel Visibility="{Binding IsCodeMode, Converter={StaticResource Visible}}">
-                                <c:TrackedText Text="Сесії" Style="{StaticResource Sidebar.Header}" />
+                                <TextBlock Text="Сесії" Style="{StaticResource Side.Caption}" />
                                 <ListBox x:Name="CodeSessionList" Style="{StaticResource Sidebar.List}" ItemsSource="{Binding CodeSessions}"
                                          SelectedValuePath="Id" SelectedValue="{Binding CodeSessionId, Mode=TwoWay}"
                                          Visibility="{Binding HasCodeSessions, Converter={StaticResource Visible}}">
@@ -239,12 +271,10 @@
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Низ бічного меню — як у Claude: рядок профілю (кружечок з літерою, ім'я) і шестерня налаштувань.
-                         Навантаження ПК — у правій панелі («Середовище»). -->
+                    <!-- Низ бічного меню: ім'я; по кліку — налаштування й тема. -->
                     <Border Grid.Row="4" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="0,1,0,0" Padding="10,8,10,10">
-                        <!-- Кнопка профілю, як у Claude: меню з налаштуваннями, моделями, знаннями, порівнянням, пристроями й темою. -->
                         <Button x:Name="ProfileButton" Style="{StaticResource Button.Ghost}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                Padding="6,5,8,5" Click="OnProfileMenu" ToolTip="Налаштування й інструменти">
+                                Padding="6,5,8,5" Click="OnProfileMenu" ToolTip="Налаштування й тема">
                             <DockPanel>
                                 <c:Icon DockPanel.Dock="Right" Kind="ChevronUp" Size="13" Foreground="{DynamicResource Brush.TextSecondary}" VerticalAlignment="Center" />
                                 <Border Width="30" Height="30" CornerRadius="15" Background="{DynamicResource Brush.TextPrimary}" Margin="0,0,10,0">
@@ -259,12 +289,13 @@
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="ProfileMenu">
                                     <MenuItem Header="Налаштування" c:Ui.Icon="Settings" InputGestureText="Ctrl+," Command="{Binding NavigateCommand}" CommandParameter="{x:Static shell:Page.Settings}" />
-                                    <Separator />
-                                    <MenuItem Header="Моделі" c:Ui.Icon="Package" Command="{Binding NavigateCommand}" CommandParameter="{x:Static shell:Page.Models}" />
-                                    <MenuItem Header="Знання" c:Ui.Icon="BookOpen" Command="{Binding NavigateCommand}" CommandParameter="{x:Static shell:Page.Knowledge}" />
-                                    <MenuItem Header="Порівняння моделей" c:Ui.Icon="Columns3" Command="{Binding NavigateCommand}" CommandParameter="{x:Static shell:Page.Compare}" />
-                                    <MenuItem Header="Пристрої" c:Ui.Icon="Usb" Command="{Binding NavigateCommand}" CommandParameter="{x:Static shell:Page.Devices}" />
-                                    <Separator />
+                                    <!-- Додаткові інструменти сховано; повертаються параметром ExtraTools у settings.json. -->
+                                    <MenuItem Header="Знання" c:Ui.Icon="BookOpen" Command="{Binding NavigateCommand}" CommandParameter="{x:Static shell:Page.Knowledge}"
+                                              Visibility="{Binding ExtraTools, Converter={StaticResource Visible}}" />
+                                    <MenuItem Header="Порівняння моделей" c:Ui.Icon="Columns3" Command="{Binding NavigateCommand}" CommandParameter="{x:Static shell:Page.Compare}"
+                                              Visibility="{Binding ExtraTools, Converter={StaticResource Visible}}" />
+                                    <MenuItem Header="Пристрої" c:Ui.Icon="Usb" Command="{Binding NavigateCommand}" CommandParameter="{x:Static shell:Page.Devices}"
+                                              Visibility="{Binding ExtraTools, Converter={StaticResource Visible}}" />
                                     <MenuItem Header="Тема" c:Ui.Icon="SunMoon">
                                         <MenuItem x:Name="ThemeAuto" Header="Як у Windows" Click="OnThemePicked" Tag="{x:Static st:ThemeMode.Auto}" />
                                         <MenuItem x:Name="ThemeLight" Header="Світла" Click="OnThemePicked" Tag="{x:Static st:ThemeMode.Light}" />
@@ -284,30 +315,26 @@
                     <RowDefinition Height="52" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <!-- Панель інструментів того ж кольору, що й розділ, без лінії під нею — як у Claude. -->
+                <!-- Верхня смуга того ж кольору, що й розділ. Кнопки вікна малюємо самі (CaptionButtons, нижче у файлі). -->
                 <Border Grid.RowSpan="2" Background="{DynamicResource Brush.ContentBg}" />
 
-                <DockPanel Margin="10,0,140,0">
-                    <ToggleButton DockPanel.Dock="Left" Style="{StaticResource Toggle.Icon}" c:Ui.Icon="PanelLeft" VerticalAlignment="Center"
-                                  IsChecked="{Binding SidebarOpen, Mode=TwoWay}" ToolTip="Бічне меню (Ctrl+B)"
-                                  WindowChrome.IsHitTestVisibleInChrome="True" />
+                <DockPanel Margin="10,0,148,0">
+                    <!-- Меню сховане — його кнопки переїжджають сюди. -->
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center"
+                                Visibility="{Binding SidebarOpen, Converter={StaticResource InvertVisible}}">
+                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="PanelLeft" Command="{Binding ToggleSidebarCommand}"
+                                ToolTip="Показати меню (Ctrl+B)" WindowChrome.IsHitTestVisibleInChrome="True" />
+                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="ChevronLeft" Command="{Binding GoBackCommand}"
+                                ToolTip="Назад (Alt+←)" WindowChrome.IsHitTestVisibleInChrome="True" />
+                        <Button Style="{StaticResource Button.Icon}" c:Ui.Icon="ChevronRight" Command="{Binding GoForwardCommand}"
+                                ToolTip="Вперед (Alt+→)" WindowChrome.IsHitTestVisibleInChrome="True" />
+                    </StackPanel>
 
+                    <!-- Кроки й файли агента — лише в «Коді». -->
                     <ToggleButton DockPanel.Dock="Right" Style="{StaticResource Toggle.Icon}" c:Ui.Icon="PanelRight" VerticalAlignment="Center"
-                                  IsChecked="{Binding InspectorOpen, Mode=TwoWay}" ToolTip="Права панель (Ctrl+I)" Margin="4,0,0,0"
+                                  IsChecked="{Binding InspectorOpen, Mode=TwoWay}" ToolTip="Кроки й файли агента (Ctrl+I)" Margin="4,0,0,0"
+                                  Visibility="{Binding IsCodePage, Converter={StaticResource Visible}}"
                                   WindowChrome.IsHitTestVisibleInChrome="True" />
-                    <!-- «Поділитися», як у Claude: зберегти розмову файлом. -->
-                    <Button x:Name="ExportButton" DockPanel.Dock="Right" Style="{StaticResource Button.Secondary}" Content="Поділитися"
-                            VerticalAlignment="Center" ToolTip="Зберегти чат у файл: Markdown, PDF чи Word" Margin="6,0,0,0" Click="OnExportMenu"
-                            Visibility="{Binding IsChatPage, Converter={StaticResource Visible}}"
-                            WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button.ContextMenu>
-                            <ContextMenu>
-                                <MenuItem Header="Markdown (.md)" c:Ui.Icon="FileText" Click="OnExportCurrent" Tag="md" />
-                                <MenuItem Header="PDF" c:Ui.Icon="FileText" Click="OnExportCurrent" Tag="pdf" />
-                                <MenuItem Header="Word (.docx)" c:Ui.Icon="FileText" Click="OnExportCurrent" Tag="docx" />
-                            </ContextMenu>
-                        </Button.ContextMenu>
-                    </Button>
 
                     <!-- Статус Ollama: кнопка-пілюля з меню «Запустити / Перезапустити / Зупинити / Завантажити». -->
                     <Button x:Name="OllamaButton" DockPanel.Dock="Right" Style="{StaticResource Button.Ghost}" VerticalAlignment="Center"
@@ -339,7 +366,7 @@
                         </Button.ContextMenu>
                     </Button>
 
-                    <!-- Назва чату з меню, як у Claude: обрані, перейменувати, у проєкт, зберегти, видалити. -->
+                    <!-- Назва чату з меню: закріпити, перейменувати, у проєкт, зберегти у файл, видалити. -->
                     <Button x:Name="TitleButton" Style="{StaticResource Button.Ghost}" VerticalAlignment="Center" HorizontalAlignment="Left" Margin="6,0,0,0"
                             Padding="8,4,8,4" Click="OnTitleMenu" ToolTip="{Binding ToolbarTitle}" WindowChrome.IsHitTestVisibleInChrome="True"
                             Visibility="{Binding ToolbarTitle, Converter={StaticResource TextVisible}}">
@@ -412,87 +439,9 @@
 
                     <!-- ── Права панель ── -->
                     <Border x:Name="Inspector" Grid.Column="2" Width="0" ClipToBounds="True"
-                            Background="{DynamicResource Brush.WindowBg}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="1,0,0,0">
+                            Background="{DynamicResource Brush.WindowBg}" >
                         <ScrollViewer Width="300" HorizontalAlignment="Left" VerticalScrollBarVisibility="Auto">
                             <StackPanel Margin="8,10,8,16">
-
-                                <!-- Середовище -->
-                                <Expander Style="{StaticResource Inspector.Section}">
-                                    <Expander.Header>
-                                        <StackPanel Orientation="Horizontal">
-                                            <c:Icon Kind="Monitor" Size="15" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
-                                            <TextBlock Text="Середовище" />
-                                        </StackPanel>
-                                    </Expander.Header>
-                                    <StackPanel>
-                                        <DockPanel Margin="0,0,0,8">
-                                            <c:StatusDot DockPanel.Dock="Left" Tone="{Binding OllamaTone}" IsPulsing="{Binding OllamaBusy}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <TextBlock Text="{Binding OllamaText}" Style="{StaticResource Inspector.Value}" />
-                                        </DockPanel>
-                                        <TextBlock Text="{Binding SpecsText}" Style="{StaticResource Inspector.Hint}" Margin="0,0,0,10" />
-                                        <DockPanel Visibility="{Binding IsCodeMode, Converter={StaticResource Visible}}" Margin="0,0,0,10">
-                                            <c:Icon DockPanel.Dock="Left" Kind="Folder" Size="14" Foreground="{DynamicResource Brush.Teal}" Margin="0,0,8,0" VerticalAlignment="Top" />
-                                            <TextBlock Text="{Binding ProjectText}" Style="{StaticResource Inspector.Value}" TextWrapping="Wrap" />
-                                        </DockPanel>
-
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding CpuText}" Style="{StaticResource Load.Value}" />
-                                            <TextBlock Text="Процесор" Style="{StaticResource Inspector.Key}" />
-                                        </DockPanel>
-                                        <ProgressBar Value="{Binding CpuValue, Mode=OneWay}" Margin="0,4,0,8" />
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding RamText}" Style="{StaticResource Load.Value}" />
-                                            <TextBlock Text="Оперативна пам'ять" Style="{StaticResource Inspector.Key}" />
-                                        </DockPanel>
-                                        <ProgressBar Value="{Binding RamValue, Mode=OneWay}" Margin="0,4,0,8" Foreground="{DynamicResource Brush.Teal}" />
-                                        <StackPanel Visibility="{Binding HasGpu, Converter={StaticResource Visible}}">
-                                            <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding GpuText}" Style="{StaticResource Load.Value}" />
-                                                <TextBlock Text="Відеокарта" Style="{StaticResource Inspector.Key}" />
-                                            </DockPanel>
-                                            <ProgressBar Value="{Binding GpuValue, Mode=OneWay}" Margin="0,4,0,8" Foreground="{DynamicResource Brush.Success}" />
-                                        </StackPanel>
-                                        <StackPanel Visibility="{Binding HasVram, Converter={StaticResource Visible}}">
-                                            <DockPanel>
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding VramText}" Style="{StaticResource Load.Value}" />
-                                                <TextBlock Text="Відеопам'ять" Style="{StaticResource Inspector.Key}" />
-                                            </DockPanel>
-                                            <ProgressBar Value="{Binding VramValue, Mode=OneWay}" Margin="0,4,0,0" Foreground="{DynamicResource Brush.Purple}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Expander>
-
-                                <!-- Пам'ять розмови -->
-                                <Expander Style="{StaticResource Inspector.Section}">
-                                    <Expander.Header>
-                                        <StackPanel Orientation="Horizontal">
-                                            <c:Icon Kind="MemoryStick" Size="15" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
-                                            <TextBlock Text="Пам'ять розмови" />
-                                        </StackPanel>
-                                    </Expander.Header>
-                                    <StackPanel>
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Memory.UsedText}" Style="{StaticResource Load.Value}" />
-                                            <TextBlock Text="Зайнято" Style="{StaticResource Inspector.Key}" />
-                                        </DockPanel>
-                                        <ProgressBar Value="{Binding Memory.Percent, Mode=OneWay}" Margin="0,4,0,10" />
-                                        <ItemsControl ItemsSource="{Binding Memory.Parts}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <DockPanel Margin="0,0,0,4">
-                                                        <Ellipse DockPanel.Dock="Left" Width="7" Height="7" Fill="{Binding Brush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Text}" Style="{StaticResource Load.Value}" />
-                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Inspector.Key}" />
-                                                    </DockPanel>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                        <TextBlock Text="{Binding Memory.Hint}" Style="{StaticResource Inspector.Hint}" Margin="0,6,0,10" />
-                                        <Button Content="Стиснути розмову" c:Ui.Icon="Layers" HorizontalAlignment="Left"
-                                                Command="{Binding CompactCommand}"
-                                                ToolTip="Модель коротко перекаже старі повідомлення — звільниться місце, а суть залишиться." />
-                                    </StackPanel>
-                                </Expander>
 
                                 <!-- Прогрес (лише в режимі «Код») -->
                                 <Expander Style="{StaticResource Inspector.Section}" Visibility="{Binding IsCodeMode, Converter={StaticResource Visible}}">
@@ -547,6 +496,52 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Expander>
+
+                                <!-- Середовище -->
+                                <Expander Style="{StaticResource Inspector.Section}">
+                                    <Expander.Header>
+                                        <StackPanel Orientation="Horizontal">
+                                            <c:Icon Kind="Monitor" Size="15" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,8,0" />
+                                            <TextBlock Text="Середовище" />
+                                        </StackPanel>
+                                    </Expander.Header>
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,8">
+                                            <c:StatusDot DockPanel.Dock="Left" Tone="{Binding OllamaTone}" IsPulsing="{Binding OllamaBusy}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <TextBlock Text="{Binding OllamaText}" Style="{StaticResource Inspector.Value}" />
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding SpecsText}" Style="{StaticResource Inspector.Hint}" Margin="0,0,0,10" />
+                                        <DockPanel Visibility="{Binding IsCodeMode, Converter={StaticResource Visible}}" Margin="0,0,0,10">
+                                            <c:Icon DockPanel.Dock="Left" Kind="Folder" Size="14" Foreground="{DynamicResource Brush.Teal}" Margin="0,0,8,0" VerticalAlignment="Top" />
+                                            <TextBlock Text="{Binding ProjectText}" Style="{StaticResource Inspector.Value}" TextWrapping="Wrap" />
+                                        </DockPanel>
+
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding CpuText}" Style="{StaticResource Load.Value}" />
+                                            <TextBlock Text="Процесор" Style="{StaticResource Inspector.Key}" />
+                                        </DockPanel>
+                                        <ProgressBar Value="{Binding CpuValue, Mode=OneWay}" Margin="0,4,0,8" />
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding RamText}" Style="{StaticResource Load.Value}" />
+                                            <TextBlock Text="Оперативна пам'ять" Style="{StaticResource Inspector.Key}" />
+                                        </DockPanel>
+                                        <ProgressBar Value="{Binding RamValue, Mode=OneWay}" Margin="0,4,0,8" Foreground="{DynamicResource Brush.Teal}" />
+                                        <StackPanel Visibility="{Binding HasGpu, Converter={StaticResource Visible}}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding GpuText}" Style="{StaticResource Load.Value}" />
+                                                <TextBlock Text="Відеокарта" Style="{StaticResource Inspector.Key}" />
+                                            </DockPanel>
+                                            <ProgressBar Value="{Binding GpuValue, Mode=OneWay}" Margin="0,4,0,8" Foreground="{DynamicResource Brush.Success}" />
+                                        </StackPanel>
+                                        <StackPanel Visibility="{Binding HasVram, Converter={StaticResource Visible}}">
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding VramText}" Style="{StaticResource Load.Value}" />
+                                                <TextBlock Text="Відеопам'ять" Style="{StaticResource Inspector.Key}" />
+                                            </DockPanel>
+                                            <ProgressBar Value="{Binding VramValue, Mode=OneWay}" Margin="0,4,0,0" Foreground="{DynamicResource Brush.Purple}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Expander>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>
@@ -554,4 +549,6 @@
             </Grid>
         </Grid>
     </c:SheetHost>
+    <c:CaptionButtons x:Name="Caption" />
+    </Grid>
 </shell:AppWindow>

@@ -7,6 +7,7 @@
                  xmlns:shell="clr-namespace:OpenForge.App.Shell"
                  Title="Open Forge — дизайн-система" Width="1280" Height="860" MinWidth="760" MinHeight="520"
                  WindowStartupLocation="CenterScreen">
+    <Grid>
     <c:SheetHost x:Name="Sheets">
         <Grid>
             <Grid.ColumnDefinitions>
@@ -383,4 +384,6 @@
             </Grid>
         </Grid>
     </c:SheetHost>
+    <c:CaptionButtons />
+    </Grid>
 </shell:AppWindow>

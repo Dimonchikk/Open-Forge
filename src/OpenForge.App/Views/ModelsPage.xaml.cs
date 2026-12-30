@@ -8,18 +8,10 @@ namespace OpenForge.App.Views;
 
 public partial class ModelsPage : UserControl
 {
-    const double CardWidth = 330;
-
-    public static readonly DependencyProperty ColumnsProperty = DependencyProperty.Register(
-        nameof(Columns), typeof(int), typeof(ModelsPage), new PropertyMetadata(2));
-
-    /// <summary>Скільки карток в одному ряду (залежить від ширини).</summary>
-    public int Columns { get => (int)GetValue(ColumnsProperty); set => SetValue(ColumnsProperty, value); }
 
     public ModelsPage()
     {
         InitializeComponent();
-        SizeChanged += (_, _) => Columns = Math.Max(1, (int)((ActualWidth - 50) / CardWidth));
         IsVisibleChanged += async (_, e) =>
         {
             if (e.NewValue is true && Vm is { } vm) await vm.RefreshInstalledAsync();
@@ -48,14 +40,16 @@ public partial class ModelsPage : UserControl
         if (ok) await vm.DeleteAsync(item);
     }
 
-    async void OnCompare(object sender, RoutedEventArgs e)
+    void OnMore(object sender, RoutedEventArgs e)
     {
-        if (Vm is not { } vm || SheetHost.For(this) is not { } sheets) return;
-        var chosen = vm.Compared;
-        if (chosen.Count == 0) return;
-        if (await sheets.Show(new CompareSheet(chosen), 300 * chosen.Count + 150) is ModelItem get)
-            vm.GetCommand.Execute(get);
+        if (MoreButton.ContextMenu is not { } menu) return;
+        menu.PlacementTarget = MoreButton;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
     }
+
+    /// <summary>Назад — туди, звідки відкрили каталог.</summary>
+    void OnLeave(object sender, RoutedEventArgs e) => (Window.GetWindow(this)?.DataContext as Shell.ShellViewModel)?.LeaveCommand.Execute(null);
 
     async void OnFind(object sender, RoutedEventArgs e)
     {
