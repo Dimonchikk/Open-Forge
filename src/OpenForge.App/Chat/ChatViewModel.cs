@@ -208,6 +208,7 @@ public sealed partial class ChatViewModel : ObservableObject
         Speech.Stop();
         pendingProject = null;
         conversation = null;
+        Temporary = false;
         Messages.Clear();
         Input = "";
         Attachments.Clear();
@@ -294,6 +295,15 @@ public sealed partial class ChatViewModel : ObservableObject
     }
 
     [ObservableProperty] bool modelSeesImages;
+    /// <summary>Тимчасовий чат: вмикається привидом на новому чаті, нічого не зберігає.</summary>
+    [ObservableProperty] bool temporary;
+
+    [RelayCommand]
+    void ToggleTemporary()
+    {
+        if (!IsEmpty) return;
+        Temporary = !Temporary;
+    }
     [ObservableProperty] bool modelThinks;
 
     async Task LoadAbilitiesAsync(string name)
@@ -366,7 +376,7 @@ public sealed partial class ChatViewModel : ObservableObject
             return;
         }
 
-        conversation ??= new Conversation { Model = Model, Project = pendingProject };
+        conversation ??= new Conversation { Model = Model, Project = pendingProject, Temporary = Temporary };
         var user = new StoredMessage
         {
             Role = "user",

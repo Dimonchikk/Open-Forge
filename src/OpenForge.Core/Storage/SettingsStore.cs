@@ -21,6 +21,7 @@ public sealed class AppSettings
 
     /// <summary>Чи згорнуто групу «Закріплені» в бічному меню.</summary>
     public bool PinnedCollapsed { get; set; }
+    public bool RecentCollapsed { get; set; }
 
     /// <summary>Показувати додаткові інструменти: Знання, Порівняння, Пристрої. Без них лишаються «Чат», «Код» і моделі.</summary>
     public bool ExtraTools { get; set; }

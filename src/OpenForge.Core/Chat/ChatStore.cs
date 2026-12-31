@@ -36,6 +36,8 @@ public sealed class StoredMessage
 public sealed class Conversation
 {
     [JsonIgnore] public string Id { get; set; } = ChatStore.NewId();
+    /// <summary>Тимчасовий чат (привид, як у Claude): не зберігається на диск і не з'являється в історії.</summary>
+    [JsonIgnore] public bool Temporary { get; set; }
     [JsonPropertyName("title")] public string Title { get; set; } = "Новий чат";
     [JsonPropertyName("updated")] public DateTime Updated { get; set; } = DateTime.Now;
     [JsonPropertyName("model")] public string? Model { get; set; }
@@ -176,7 +178,7 @@ public static class ChatStore
     /// <summary>Зберегти (атомарно). Порожній чат не зберігається.</summary>
     public static void Save(Conversation c, bool touch = true)
     {
-        if (c.Messages.Count == 0) return;
+        if (c.Messages.Count == 0 || c.Temporary) return;
         if (touch) c.Updated = DateTime.Now;
         string path = FileOf(c.Id), tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(c, Json), new UTF8Encoding(false));

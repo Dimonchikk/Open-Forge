@@ -16,17 +16,13 @@
         </Grid.ColumnDefinitions>
         <Border Background="{DynamicResource Brush.WindowBg}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="0,0,1,0">
             <StackPanel Margin="10,20,10,10">
-                <DockPanel Margin="4,0,0,12">
-                    <Button DockPanel.Dock="Left" x:Name="LeaveButton" Style="{StaticResource Button.Icon}" c:Ui.Icon="ChevronLeft" Command="{Binding LeaveCommand}"
-                            ToolTip="Вийти з налаштувань (Esc)" AutomationProperties.Name="Вийти з налаштувань" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBlock Text="Налаштування" Style="{StaticResource Text.Title}" VerticalAlignment="Center" />
-                </DockPanel>
+
                 <ListBox x:Name="Categories" Style="{StaticResource Sidebar.List}" SelectionChanged="OnCategory" />
             </StackPanel>
         </Border>
     <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="Body" Margin="32,24,32,40" MaxWidth="720">
-            <TextBlock x:Name="SectionTitle" Text="Загальні" Style="{StaticResource Text.LargeTitle}" />
+        <StackPanel x:Name="Body" Margin="28,20,28,32" MaxWidth="720">
+            <TextBlock x:Name="SectionTitle" Text="Загальні" Style="{StaticResource Text.Title}" />
 
             <!-- ═══ Сховище ═══ -->
             <StackPanel x:Name="StorageSection" Tag="storage">

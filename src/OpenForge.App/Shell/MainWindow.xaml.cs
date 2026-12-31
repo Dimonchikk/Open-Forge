@@ -127,6 +127,15 @@ public partial class MainWindow : AppWindow
             settingsPage?.Show("templates");
             return;
         }
+        if (page == Page.Settings)
+        {
+            // Налаштування не замінюють сторінку — відкриваються вікном поверх неї.
+            SettingsHost.Content = settingsPage ??= new SettingsPage();
+            SettingsOverlay.Visibility = Visibility.Visible;
+            if (PageHost.Content == null) PageHost.Content = chatPage ??= NewChatPage();
+            return;
+        }
+        SettingsOverlay.Visibility = Visibility.Collapsed;
         FrameworkElement view = page switch
         {
             Page.Chat => chatPage ??= NewChatPage(),
@@ -143,6 +152,8 @@ public partial class MainWindow : AppWindow
         };
         if (!ReferenceEquals(PageHost.Content, view)) PageHost.Content = view;
     }
+
+    void OnSettingsBackdrop(object sender, System.Windows.Input.MouseButtonEventArgs e) => vm.LeaveCommand.Execute(null);
 
     ChatPage NewChatPage()
     {
@@ -302,6 +313,21 @@ public partial class MainWindow : AppWindow
     }
 
     // ── Експорт ──
+
+    void OnShare(object sender, RoutedEventArgs e)
+    {
+        if (vm.Chat.CurrentId is not { } id) return;
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = ShareButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var (label, format, icon) in new[] { ("Markdown (.md)", "md", "FileText"), ("PDF", "pdf", "FileText"), ("Word (.docx)", "docx", "FileText") })
+        {
+            var f = new System.Windows.Controls.MenuItem { Header = label };
+            Ui.SetIcon(f, icon);
+            string fmt = format;
+            f.Click += (_, _) => _ = ExportAsync(id, fmt);
+            menu.Items.Add(f);
+        }
+        menu.IsOpen = true;
+    }
 
     void OnExportChat(object sender, RoutedEventArgs e)
     {

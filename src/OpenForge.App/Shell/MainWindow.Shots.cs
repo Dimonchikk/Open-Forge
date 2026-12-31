@@ -107,6 +107,8 @@ public partial class MainWindow
 
             vm.Mode = AppMode.Chat;
             await Shot("chat", () => vm.Page = Page.Chat, 1500);
+            await Shot("chat-temporary", () => vm.Chat.Temporary = true, 800);
+            vm.Chat.Temporary = false;
             await Shot("chat-demo", () =>
             {
                 vm.Chat.Messages.Clear();

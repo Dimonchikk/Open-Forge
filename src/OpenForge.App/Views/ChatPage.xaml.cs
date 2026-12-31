@@ -78,17 +78,24 @@ public partial class ChatPage : UserControl
     }
 
     /// <summary>Привітання за часом доби — як у Claude на порожньому чаті.</summary>
-    static string Greeting(int hour) => hour switch
+    // Як у Claude: привітання за часом доби, іноді — «Знову до діла».
+    static string Greeting(int hour)
     {
-        >= 5 and < 12 => "Доброго ранку",
-        >= 12 and < 18 => "Добрий день",
-        >= 18 and < 23 => "Добрий вечір",
-        _ => "Доброї ночі",
-    };
+        string[] any = ["Знову до діла", "З поверненням", "Що робимо сьогодні"];
+        string byTime = hour switch
+        {
+            >= 5 and < 12 => "Доброго ранку",
+            >= 12 and < 18 => "Добрий день",
+            >= 18 and < 23 => "Добрий вечір",
+            _ => "Доброї ночі",
+        };
+        int pick = Random.Shared.Next(any.Length + 2);
+        return pick < any.Length ? any[pick] : byTime;
+    }
 
     void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ChatViewModel.IsEmpty) or nameof(ChatViewModel.ProjectName) or null or "") UpdateLayoutForEmpty();
+        if (e.PropertyName is nameof(ChatViewModel.IsEmpty) or nameof(ChatViewModel.ProjectName) or nameof(ChatViewModel.Temporary) or null or "") UpdateLayoutForEmpty();
     }
 
     /// <summary>Порожній чат — поле вводу посередині (нижній рядок забирає половину місця), інакше — внизу.</summary>
@@ -96,7 +103,9 @@ public partial class ChatPage : UserControl
     {
         bool empty = Vm?.IsEmpty ?? true;
         // Новий чат у проєкті — над полем назва проєкту (як у Claude), інакше — привітання за часом доби.
-        GreetingText.Text = Vm?.ProjectName ?? Greeting(DateTime.Now.Hour) + ", " + Shell.ShellViewModel.DisplayName();
+        GreetingText.Text = Vm?.Temporary == true ? "Тимчасовий чат"
+            : Vm?.ProjectName ?? Greeting(DateTime.Now.Hour) + ", " + Shell.ShellViewModel.DisplayName();
+        TemporaryHint.Visibility = Vm?.Temporary == true ? Visibility.Visible : Visibility.Collapsed;
         BottomRow.Height = empty ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Composer.MaxWidth = empty ? 680 : 760;
         Composer.Margin = empty ? new Thickness(24, 0, 24, 18) : new Thickness(24, 4, 24, 18);

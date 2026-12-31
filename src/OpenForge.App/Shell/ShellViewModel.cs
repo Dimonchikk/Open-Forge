@@ -55,6 +55,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             }
             if (e.PropertyName is nameof(global::OpenForge.App.Chat.ChatViewModel.Title) or nameof(global::OpenForge.App.Chat.ChatViewModel.ProjectName))
                 OnPropertyChanged(nameof(ToolbarTitle));
+            if (e.PropertyName is nameof(global::OpenForge.App.Chat.ChatViewModel.CurrentId) or nameof(global::OpenForge.App.Chat.ChatViewModel.IsEmpty))
+                OnPropertyChanged(nameof(ShareVisible));
             if (e.PropertyName == nameof(global::OpenForge.App.Chat.ChatViewModel.Busy)) RefreshMemory();
         };
         CompactRequested += () => _ = Chat.CompactConversationCommand.ExecuteAsync(null);
@@ -103,12 +105,15 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasPageAction));
         OnPropertyChanged(nameof(ToolbarTitle));
         OnPropertyChanged(nameof(IsChatPage));
+        OnPropertyChanged(nameof(ShareVisible));
         OnPropertyChanged(nameof(IsCodePage));
         OnPropertyChanged(nameof(InspectorShown));
         TrackPlace();
     }
 
     public bool IsChatPage => Page == Page.Chat;
+    /// <summary>«Поділитися» — лише для збереженого чату з повідомленнями.</summary>
+    public bool ShareVisible => IsChatPage && Chat.CurrentId != null && !Chat.IsEmpty && !Chat.Temporary;
     public bool IsCodePage => Page == Page.Code;
 
     /// <summary>Права панель (кроки й файли агента) є лише в «Коді».</summary>
@@ -128,6 +133,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         SettingsStore.Update(s => s.PinnedCollapsed = !s.PinnedCollapsed);
         OnPropertyChanged(nameof(PinnedOpen));
         OnPropertyChanged(nameof(PinnedArrow));
+    }
+
+    public bool RecentOpen => !SettingsStore.Current.RecentCollapsed;
+    public string RecentArrow => RecentOpen ? "ChevronDown" : "ChevronRight";
+
+    [RelayCommand]
+    void ToggleRecent()
+    {
+        SettingsStore.Update(s => s.RecentCollapsed = !s.RecentCollapsed);
+        OnPropertyChanged(nameof(RecentOpen));
+        OnPropertyChanged(nameof(RecentArrow));
     }
 
     // ── «Назад» і «Вперед» ──

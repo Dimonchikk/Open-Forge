@@ -19,7 +19,7 @@ public partial class SettingsPage : UserControl
 
     static readonly Category[] All =
     [
-        new("general", "Загальні", "SunMoon", Tone.Purple),
+        new("general", "Загальні", "Settings", Tone.Purple),
         new("model", "Модель", "Sparkles", Tone.Accent),
         new("memory", "Пам'ять і навички", "Brain", Tone.Warning),
         new("templates", "Шаблони", "Library", Tone.Accent),
@@ -39,7 +39,10 @@ public partial class SettingsPage : UserControl
         foreach (var c in All)
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(new ToneTile { Tone = c.Tone, Icon = c.Icon, Size = 22, Margin = new Thickness(0, 0, 10, 0) });
+            // Як у Claude: проста лінійна іконка без кольорової плитки.
+            var ic = new Icon { Kind = c.Icon, Size = 16, Margin = new Thickness(2, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+            ic.SetResourceReference(Icon.ForegroundProperty, "Brush.TextSecondary");
+            row.Children.Add(ic);
             row.Children.Add(new TextBlock { Text = c.Title, VerticalAlignment = VerticalAlignment.Center });
             Categories.Items.Add(new ListBoxItem { Content = row, Tag = c.Key });
         }
