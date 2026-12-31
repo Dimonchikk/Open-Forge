@@ -109,6 +109,52 @@ public partial class ChatPage : UserControl
         BottomRow.Height = empty ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
         Composer.MaxWidth = empty ? 680 : 760;
         Composer.Margin = empty ? new Thickness(24, 0, 24, 18) : new Thickness(24, 4, 24, 18);
+        ProjectPickText.Text = Vm?.ProjectName ?? "Проєкт";
+
+        // Порожній чат — модель і «Думати» під полем (як у Claude), у розмові — всередині поля.
+        var target = empty ? (Panel)BelowRight : ToolsBar;
+        foreach (var b in new FrameworkElement[] { ModelButton, ThinkButton })
+        {
+            if (ReferenceEquals(b.Parent, target)) continue;
+            (b.Parent as Panel)?.Children.Remove(b);
+        }
+        if (empty)
+        {
+            if (ModelButton.Parent == null) BelowRight.Children.Add(ModelButton);
+            if (ThinkButton.Parent == null) BelowRight.Children.Add(ThinkButton);
+        }
+        else
+        {
+            // Порядок праворуч у ToolsBar: надіслати, пам'ять, «Думати», модель.
+            int at = ToolsBar.Children.IndexOf(Meter) + 1;
+            if (ThinkButton.Parent == null) ToolsBar.Children.Insert(at, ThinkButton);
+            if (ModelButton.Parent == null) ToolsBar.Children.Insert(at + 1, ModelButton);
+        }
+    }
+
+    void OnProjectPick(object sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        var menu = new ContextMenu { PlacementTarget = ProjectPick, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        var none = new MenuItem { Header = "Без проєкту" };
+        none.Click += (_, _) => vm.NewChat();
+        menu.Items.Add(none);
+        var all = Core.Chat.ProjectStore.All();
+        if (all.Count > 0) menu.Items.Add(new Separator());
+        foreach (var p in all)
+        {
+            var m = new MenuItem { Header = p.Name };
+            Ui.SetIcon(m, "FolderOpen");
+            string id = p.Id;
+            m.Click += (_, _) => vm.NewChatInProject(id);
+            menu.Items.Add(m);
+        }
+        if (all.Count == 0)
+        {
+            var hint = new MenuItem { Header = "Проєктів ще немає — створи в «Проєктах»", IsEnabled = false };
+            menu.Items.Add(hint);
+        }
+        menu.IsOpen = true;
     }
 
     /// <summary>Поставити курсор у поле вводу (після «Новий чат»).</summary>

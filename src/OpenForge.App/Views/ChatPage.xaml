@@ -248,8 +248,19 @@
         </StackPanel>
 
         <!-- ── Порожній чат: під полем вводу ── -->
-        <StackPanel Grid.Row="2" VerticalAlignment="Top" HorizontalAlignment="Center" MaxWidth="680" Margin="32,0,32,0"
+        <StackPanel Grid.Row="2" VerticalAlignment="Top" HorizontalAlignment="Stretch" MaxWidth="680" Margin="32,0,32,0"
                     Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+            <!-- Як у Claude: під полем — проєкт ліворуч, модель і «Думати» праворуч. -->
+            <DockPanel x:Name="BelowBar" Margin="10,-8,4,14">
+                <StackPanel x:Name="BelowRight" DockPanel.Dock="Right" Orientation="Horizontal" />
+                <Button x:Name="ProjectPick" Style="{StaticResource Button.Ghost}" HorizontalAlignment="Left" Padding="8,3,8,3" Click="OnProjectPick"
+                        ToolTip="Почати чат у проєкті — модель бачитиме його інструкцію й файли">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="ProjectPickText" Text="Проєкт" FontSize="13" VerticalAlignment="Center" />
+                        <c:Icon Kind="ChevronDown" Size="12" Margin="6,1,0,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextSecondary}" />
+                    </StackPanel>
+                </Button>
+            </DockPanel>
             <!-- Немає моделей -->
             <c:Card Margin="0,4,0,0" Padding="16,14,16,14" Visibility="{Binding NoModels, Converter={StaticResource Visible}}">
                 <DockPanel>
@@ -315,7 +326,7 @@
                          c:Field.Placeholder="Чим можу допомогти?"
                          Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" PreviewKeyDown="OnInputKeyDown" PreviewTextInput="OnInputText" />
 
-                <DockPanel Margin="-4,8,0,0">
+                <DockPanel x:Name="ToolsBar" Margin="-4,8,0,0">
                     <Grid DockPanel.Dock="Right">
                         <Button Style="{StaticResource Button.Send}" ToolTip="Надіслати (Enter)" Command="{Binding SendCommand}"
                                 Visibility="{Binding Busy, Converter={StaticResource InvertVisible}}" />
