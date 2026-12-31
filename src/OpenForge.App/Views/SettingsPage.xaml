@@ -8,13 +8,21 @@
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
         <c:InvertVisibilityConverter x:Key="InvertVisible" />
+        <!-- Як у Claude: без карток і кольорових плиток — рядки на фоні вікна, розділені тонкими лініями. -->
+        <Style TargetType="c:Card" BasedOn="{StaticResource {x:Type c:Card}}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+        <Style TargetType="c:ToneTile">
+            <Setter Property="Visibility" Value="Collapsed" />
+        </Style>
     </UserControl.Resources>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="230" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
-        <Border Background="{DynamicResource Brush.WindowBg}" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="0,0,1,0">
+        <Border Background="Transparent" BorderBrush="{DynamicResource Brush.Separator}" BorderThickness="0,0,1,0">
             <StackPanel Margin="10,20,10,10">
 
                 <ListBox x:Name="Categories" Style="{StaticResource Sidebar.List}" SelectionChanged="OnCategory" />
