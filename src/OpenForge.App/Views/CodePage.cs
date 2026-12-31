@@ -558,7 +558,7 @@ public sealed class CodePage : UserControl
             string project = s.Data.FolderName;
             Services.Notifier.Done(finalStatus == "Готово" ? "Агент закінчив — " + project : "Агент: " + finalStatus.ToLowerInvariant() + " — " + project,
                                    s.Data.Feed.LastOrDefault(f => f.Kind == "text")?.Text ?? task);
-            if (ReferenceEquals(s, current) && Keyboard.FocusedElement is not (MenuItem or ContextMenu)) input.Focus();
+            if (ReferenceEquals(s, current) && Keyboard.FocusedElement is not (System.Windows.Controls.MenuItem or System.Windows.Controls.ContextMenu)) input.Focus();
         }
     }
 
