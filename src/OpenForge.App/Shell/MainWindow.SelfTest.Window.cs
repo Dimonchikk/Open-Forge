@@ -127,8 +127,8 @@ public partial class MainWindow
         await Task.Delay(400);
         Click(chatPage!.ModelButton);
         var models = chatPage.ModelButton.LastMenu!;
-        await Task.Delay(700);
-        Check(log, models.IsOpen, "меню моделей відкрилося від кліку й не закрилося саме");
+        await Task.Delay(2500);   // стільки триває оновлення списку моделей після переходу в чат
+        Check(log, models.IsOpen, $"меню моделей відкрилося від кліку й не закрилося саме (фокус: {Keyboard.FocusedElement}, вікно активне: {IsActive})");
         var texts = MenuTexts(models);
         Check(log, texts.Count == vm.Chat.Models.Count + 1 && texts[^1] == "Завантажити інші моделі…", "вибір моделі: " + string.Join("; ", texts));
         models.Items.OfType<MenuItem>().First(m => m.IsHitTestVisible).Focus();

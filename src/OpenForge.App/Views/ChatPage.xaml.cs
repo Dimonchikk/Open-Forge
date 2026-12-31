@@ -36,8 +36,9 @@ public partial class ChatPage : UserControl
         {
             if (e.NewValue is not true || Vm is not { } vm) return;
             UpdateLayoutForEmpty();
-            await vm.RefreshModelsAsync();
+            // Курсор — одразу, а не після оновлення моделей: воно триває кілька секунд, і меню, відкрите тим часом, закрилося б саме.
             _ = Dispatcher.BeginInvoke(() => InputBox.Focus(), System.Windows.Threading.DispatcherPriority.Input);
+            await vm.RefreshModelsAsync();
         };
         Drop += OnDrop;
         DragOver += (_, e) =>

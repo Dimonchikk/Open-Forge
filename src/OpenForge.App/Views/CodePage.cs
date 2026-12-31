@@ -235,9 +235,8 @@ public sealed class CodePage : UserControl
         {
             SwitchSession();
             FillModels();
-            await vm.Chat.RefreshModelsAsync();
+            await vm.Chat.RefreshModelsAsync();   // курсор у полі вже стоїть (IsVisibleChanged); тут його не чіпаємо, щоб не закрити відкрите меню
             FillModels();
-            input.Focus();
         };
     }
 
@@ -559,7 +558,7 @@ public sealed class CodePage : UserControl
             string project = s.Data.FolderName;
             Services.Notifier.Done(finalStatus == "Готово" ? "Агент закінчив — " + project : "Агент: " + finalStatus.ToLowerInvariant() + " — " + project,
                                    s.Data.Feed.LastOrDefault(f => f.Kind == "text")?.Text ?? task);
-            if (ReferenceEquals(s, current)) input.Focus();
+            if (ReferenceEquals(s, current) && Keyboard.FocusedElement is not (MenuItem or ContextMenu)) input.Focus();
         }
     }
 
