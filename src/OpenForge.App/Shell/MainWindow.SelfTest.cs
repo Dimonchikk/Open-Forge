@@ -198,7 +198,7 @@ public partial class MainWindow
             settingsPage?.Show(cat);
             await Task.Delay(250);
         }
-        Check(log, PageHost.Content == settingsPage, "усі розділи налаштувань відкриваються");
+        Check(log, SettingsHost.Content == settingsPage && SettingsOverlay.IsVisible, "усі розділи налаштувань відкриваються");
         ThemeService.SetMode(ThemeMode.Dark);
         await Task.Delay(500);
         Check(log, ThemeService.IsDark, "темна тема вмикається");
