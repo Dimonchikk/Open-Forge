@@ -2,6 +2,7 @@
 name: Знімки
 
 # Запускається пушем у гілку «shots» (знімки йдуть у «shots-out») або «claude-style-*» (знімки — внизу запуску, в «Artifacts»).
+# Самоперевірка йде частинами одночасно: кожна частина — на своїй Windows зі своєю Ollama.
 on:
   push:
     branches: [shots, 'claude-style-*']
@@ -13,7 +14,7 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  shots:
+  build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -35,6 +36,30 @@ jobs:
           $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/shots', "`"$dir`"" -PassThru
           if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'timeout' }
           Get-ChildItem $dir | Select-Object Name, Length
+      - name: Передати програму тестам
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenForge
+          path: publish/OpenForge.exe
+      - name: Зберегти знімки
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-pages
+          path: shots
+
+  selftest:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [window, library, chat, projects, artifacts, compare, code]
+    name: Тест ${{ matrix.part }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OpenForge
+          path: publish
       - name: Встановити Ollama й моделі
         shell: powershell
         timeout-minutes: 15
@@ -51,27 +76,44 @@ jobs:
       - name: Самоперевірка
         shell: powershell
         timeout-minutes: 25
+        env:
+          OPENFORGE_SELFTEST: ${{ matrix.part }}
         run: |
           $dir = "$env:GITHUB_WORKSPACE\shots"
+          New-Item -ItemType Directory -Force $dir | Out-Null
           $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/selftest', "`"$dir`"" -PassThru
-          if (-not $p.WaitForExit(1200000)) { $p.Kill(); Add-Content "$dir\report.txt" 'TIMEOUT всієї самоперевірки' }
+          if (-not $p.WaitForExit(1200000)) { $p.Kill(); Add-Content "$dir\report.txt" 'TIMEOUT самоперевірки' }
+          Add-Content "$dir\report.txt" "exit code: $($p.ExitCode)"
+          # Якщо програма впала — причина є в журналі Windows.
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='.NET Runtime','Application Error'} -MaxEvents 3 -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.Message } | Out-File "$dir\crash.txt" -Encoding utf8
           Get-Content "$dir\report.txt" -Encoding UTF8
-      - name: Зберегти звіт, знімки й програму
+      - name: Зберегти знімки
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: selftest
-          path: |
-            shots
-            publish/OpenForge.exe
+          name: shots-${{ matrix.part }}
+          path: shots
       - name: Підсумок
         if: always()
         shell: bash
         run: |
-          grep -aE "FAIL|TIMEOUT|ПОМИЛКА" shots/report.txt | tee -a "$GITHUB_STEP_SUMMARY" || true
+          # Звіт — і в підсумок, і в позначки запуску (шматками, бо позначка коротка).
+          { echo "### ${{ matrix.part }}"; echo '```'; cat shots/report.txt; cat shots/crash.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          cat shots/report.txt shots/crash.txt 2>/dev/null | tr -d '\r' | sed 's/%/%25/g' | split -C 3500 -d - chunk- || true
+          for f in $(ls chunk-* | head -9); do printf '::notice title=${{ matrix.part }} %s::' "$f"; awk '{printf "%s%%0A", $0}' "$f"; echo; done
           grep -aq "ГОТОВО" shots/report.txt && ! grep -aqE "FAIL|TIMEOUT" shots/report.txt
+
+  publish:
+    needs: selftest
+    if: github.ref == 'refs/heads/shots'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shots-*
+          path: shots
       - name: Викласти знімки в гілку shots-out
-        if: success() && github.ref == 'refs/heads/shots'
         shell: bash
         run: |
           cd shots
