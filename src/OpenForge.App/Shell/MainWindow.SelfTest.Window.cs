@@ -123,8 +123,12 @@ public partial class MainWindow
         vm.TogglePinnedCommand.Execute(null);
         Check(log, closed && vm.PinnedOpen, "«Закріплені» згортаються й розгортаються");
 
-        var models = chatPage!.ModelButton.OpenMenu()!;
-        await Task.Delay(300);
+        // Попереднє меню ще закривається (згасає) і забирає в нового фокус — як людина, чекаємо мить.
+        await Task.Delay(400);
+        Click(chatPage!.ModelButton);
+        var models = chatPage.ModelButton.LastMenu!;
+        await Task.Delay(700);
+        Check(log, models.IsOpen, "меню моделей відкрилося від кліку й не закрилося саме");
         var texts = MenuTexts(models);
         Check(log, texts.Count == vm.Chat.Models.Count + 1 && texts[^1] == "Завантажити інші моделі…", "вибір моделі: " + string.Join("; ", texts));
         models.Items.OfType<MenuItem>().First(m => m.IsHitTestVisible).Focus();
@@ -152,7 +156,8 @@ public partial class MainWindow
         await Task.Delay(700);
         Check(log, vm.Page == Page.Code, "перемикач «Чат / Код» угорі");
         var allow = codePage!.OpenPermissionsForTest()!;
-        await Task.Delay(300);
+        await Task.Delay(700);
+        Check(log, allow.IsOpen, "меню дозволів відкрилося");
         var choices = MenuTexts(allow);
         Check(log, choices.Count == 3 && choices.All(c => c.Contains(" — ")), "дозволи з поясненнями: " + string.Join("; ", choices));
         await Real("permissions");

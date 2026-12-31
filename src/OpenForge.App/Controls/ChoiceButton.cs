@@ -54,6 +54,9 @@ public sealed class ChoiceButton : Button
         }
     }
 
+    /// <summary>Меню, відкрите останнім.</summary>
+    public ContextMenu? LastMenu { get; private set; }
+
     /// <summary>Відкрити меню над кнопкою.</summary>
     public ContextMenu? OpenMenu()
     {
@@ -82,6 +85,7 @@ public sealed class ChoiceButton : Button
             item.Click += (_, _) => pick();
             menu.Items.Add(item);
         }
+        LastMenu = menu;
         menu.IsOpen = true;
         return menu;
     }
