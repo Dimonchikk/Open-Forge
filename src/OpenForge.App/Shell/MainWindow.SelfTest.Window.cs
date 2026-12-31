@@ -90,14 +90,14 @@ public partial class MainWindow
         await Task.Delay(300);
         vm.Page = Page.Settings;
         await Task.Delay(500);
-        Check(log, settingsPage?.LeaveButton is { IsVisible: true, IsEnabled: true }, "у «Налаштуваннях» є кнопка виходу");
+        Check(log, SettingsOverlay.IsVisible && SettingsClose is { IsVisible: true, IsEnabled: true }, "«Налаштування» відкриваються вікном поверх програми, з кнопкою закриття");
         await Real("settings");
-        settingsPage!.LeaveButton.Command.Execute(null);
+        SettingsClose.Command.Execute(null);
         await Task.Delay(400);
         Check(log, vm.Page == Page.Projects, $"вихід з «Налаштувань» веде туди, звідки прийшли ({vm.Page})");
         vm.Page = Page.Settings;
         await Task.Delay(400);
-        settingsPage.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, Key.Escape) { RoutedEvent = PreviewKeyDownEvent });
+        settingsPage!.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, Key.Escape) { RoutedEvent = PreviewKeyDownEvent });
         await Task.Delay(400);
         Check(log, vm.Page == Page.Projects, $"Esc теж виходить з «Налаштувань» ({vm.Page})");
         vm.GoBackCommand.Execute(null);
