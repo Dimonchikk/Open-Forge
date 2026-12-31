@@ -1,4 +1,10 @@
 __pycache__/
 *.pyc
-src/*.exe
-src/build_log.txt
+bin/
+obj/
+publish/
+.vs/
+*.user
+legacy/*.exe
+legacy/build_log.txt
+.claude/

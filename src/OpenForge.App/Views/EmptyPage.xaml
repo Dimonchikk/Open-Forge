@@ -1,0 +1,34 @@
+<!-- Open Forge — порожній стан розділу: кольорова плитка, заголовок, пояснення й головна дія.
+     Показується, поки в розділі нічого немає (або поки розділ ще не відкрито). -->
+<UserControl x:Class="OpenForge.App.Views.EmptyPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:OpenForge.App.Controls"
+             Focusable="False">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+    </UserControl.Resources>
+    <Grid>
+        <StackPanel x:Name="Body" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="440" Margin="32,0,32,60"
+                    RenderTransformOrigin="0.5,0.5">
+            <StackPanel.RenderTransform>
+                <TranslateTransform x:Name="Slide" />
+            </StackPanel.RenderTransform>
+            <c:ToneTile Tone="{Binding Info.Tone}" Icon="{Binding Info.Icon}" Size="56" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding Info.EmptyTitle}" Style="{StaticResource Text.Title}" HorizontalAlignment="Center"
+                       TextAlignment="Center" TextWrapping="Wrap" Margin="0,18,0,6" />
+            <TextBlock Text="{Binding Info.EmptyText}" Style="{StaticResource Text.Secondary}" TextAlignment="Center" TextWrapping="Wrap"
+                       FontSize="14" LineHeight="20" />
+            <Button Style="{StaticResource Button.Primary}" Content="{Binding Info.Action}" HorizontalAlignment="Center" Margin="0,20,0,0"
+                    Command="{Binding PageActionCommand}" Visibility="{Binding HasPageAction, Converter={StaticResource Visible}}" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,22,0,0">
+                <Border CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource Brush.FieldStroke}" Padding="6,1,6,2"
+                        Background="{DynamicResource Brush.FieldBg}" Margin="0,0,8,0">
+                    <TextBlock Text="Ctrl K" Style="{StaticResource Text.Caption}" />
+                </Border>
+                <TextBlock Text="усі команди й розділи" Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
+                           Foreground="{DynamicResource Brush.TextTertiary}" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>

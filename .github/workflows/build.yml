@@ -1,21 +1,24 @@
-# Open Forge — автоматичне збирання на GitHub.
-# Вкладка Actions → «Збирання» → «Run workflow»:
+# Open Forge — автоматичне збирання на GitHub (WPF / .NET 8, один файл OpenForge.exe з .NET усередині).
+# Вкладка Actions → «Збирання» → «Run workflow» (гілку обери вгорі):
 # • поле «Версія» порожнє — пробне збирання, файл з'явиться внизу сторінки запуску в «Artifacts»;
-# • у полі «Версія» число (наприклад 2.0) — GitHub збере OpenForge-setup.exe і створить ЧЕРНЕТКУ релізу v2.0
-#   з описом із CHANGES.md (розділ «## 2.0»). Перевір файл і натисни «Publish release» — тоді його почне
-#   видавати сайт, програми самі запропонують оновитися, а в Telegram-канал піде допис (telegram.yml).
+# • у полі «Версія» число (наприклад 2.13) — GitHub створить ЧЕРНЕТКУ релізу з описом із CHANGES.md.
+# Пробне збирання (порожня версія) не позначається як «впало» навіть з помилками в коді — помилки видно в підсумку запуску,
+# тож GitHub не шле листів «Run failed» про проміжні перевірки. Збирання релізу з помилкою падає як завжди.
 name: Збирання
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Версія для релізу (наприклад 2.0). Порожньо — лише пробне збирання.'
+        description: 'Версія для релізу (наприклад 2.13). Порожньо — лише пробне збирання.'
         required: false
         default: ''
 
 permissions:
   contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build:
@@ -23,23 +26,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Зібрати програму й інсталятор
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Зібрати OpenForge.exe
+        id: compile
+        continue-on-error: ${{ inputs.version == '' }}
         shell: powershell
         run: |
-          ./src/build.ps1
+          ./build.ps1 *>&1 | Tee-Object -FilePath build.log
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Get-Item "$env:GITHUB_WORKSPACE\src\OpenForge-setup.exe" | Select-Object Name, Length
+          Get-Item "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" | Select-Object Name, Length
 
-      - name: Зберегти файли
+      - name: Помилки збирання
+        if: steps.compile.outcome == 'failure'
+        shell: bash
+        run: |
+          {
+            echo "## ❌ Пробне збирання не вдалося"
+            echo '```'
+            # build.log з PowerShell 5 — у UTF-16, тому спершу прибираємо нульові байти
+            tr -d '\000\r' < build.log | grep -aE "error [A-Z]+[0-9]+" | sed 's/ \[.*csproj\]//' | sort -u | head -40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Зберегти файл
+        if: steps.compile.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: OpenForge
-          path: |
-            src/OpenForge-setup.exe
-            src/OpenForge.exe
+          path: publish/OpenForge.exe
 
       - name: Створити чернетку релізу
-        if: inputs.version != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.version != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -47,18 +67,18 @@ jobs:
         run: |
           VER="${VER#v}"
           TAG="v$VER"
-          # Номер у програмі (src/Version.cs) має збігатися з номером релізу.
-          grep -q "Text = \"$VER\"" src/Version.cs || { echo "::error::У src/Version.cs інша версія — зміни Text на \"$VER\"."; exit 1; }
-          # Опис релізу — розділ «## $VER» з CHANGES.md (він же піде в Telegram-канал).
+          # Номер у програмі (Directory.Build.props) має збігатися з номером релізу.
+          grep -q "<Version>$VER</Version>" Directory.Build.props || { echo "::error::У Directory.Build.props інша версія — зміни <Version> на $VER."; exit 1; }
           NOTES=$(awk -v v="## $VER" '{sub(/\r$/,"")} $0==v{f=1;next} /^## /{if(f)exit} f' CHANGES.md | sed '/./,$!d')
           [ -z "$NOTES" ] && NOTES="Open Forge $VER для Windows 10 і 11."
-          printf '%s\n\nЗавантаж OpenForge-setup.exe нижче й запусти його — він сам оновить програму, налаштування збережуться.\n' "$NOTES" > notes.md
+          printf '%s\n\nЗавантаж OpenForge-setup.exe нижче й запусти — відкриється встановлення, де обираєш папку для програми, моделей і чатів. Уже встановлену програму він оновить.\n' "$NOTES" > notes.md
+          # Версії 2.x оновлюються, завантажуючи OpenForge-setup.exe, — кладемо той самий файл і під цією назвою.
+          cp publish/OpenForge.exe publish/OpenForge-setup.exe
           if gh release view "$TAG" >/dev/null 2>&1; then
-            # Чернетку (ще не опубліковану) переносимо на свіжий код і оновлюємо опис; опублікований реліз не чіпаємо.
             if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = "true" ]; then
               gh release edit "$TAG" --target "$GITHUB_SHA" --notes-file notes.md
             fi
-            gh release upload "$TAG" src/OpenForge-setup.exe --clobber
+            gh release upload "$TAG" publish/OpenForge.exe publish/OpenForge-setup.exe --clobber
           else
-            gh release create "$TAG" src/OpenForge-setup.exe --draft --target "$GITHUB_SHA" --title "Open Forge $VER" --notes-file notes.md
+            gh release create "$TAG" publish/OpenForge.exe publish/OpenForge-setup.exe --draft --target "$GITHUB_SHA" --title "Open Forge $VER" --notes-file notes.md
           fi

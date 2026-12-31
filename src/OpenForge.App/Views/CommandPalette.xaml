@@ -1,0 +1,35 @@
+<!-- Open Forge — палітра команд (Ctrl+K): пошук по розділах і діях, як Spotlight. Стрілки — вибір, Enter — виконати, Esc — закрити. -->
+<UserControl x:Class="OpenForge.App.Views.CommandPalette"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:OpenForge.App.Controls">
+    <StackPanel>
+        <TextBox x:Name="Query" Style="{StaticResource TextBox.Search}" c:Field.Placeholder="Що зробити? Наприклад: моделі, тема, Ollama"
+                 FontSize="15" Margin="0,0,0,10" PreviewKeyDown="OnQueryKey" TextChanged="OnQueryChanged" />
+        <ListBox x:Name="Results" Style="{StaticResource Sidebar.List}" MaxHeight="360"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto" MouseLeftButtonUp="OnResultClick">
+            <ListBox.Template>
+                <ControlTemplate TargetType="ListBox">
+                    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+                        <ItemsPresenter />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </ListBox.Template>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Shortcut}" Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Brush.TextTertiary}" Margin="12,0,4,0" />
+                        <c:ToneTile DockPanel.Dock="Left" Tone="{Binding Tone}" Icon="{Binding Icon}" Size="24" Margin="0,0,10,0" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Title}" FontSize="13" />
+                            <TextBlock Text="{Binding Group}" Style="{StaticResource Text.Caption}" Foreground="{DynamicResource Brush.TextTertiary}" />
+                        </StackPanel>
+                    </DockPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock x:Name="Nothing" Text="Нічого не знайдено" Style="{StaticResource Text.Secondary}" HorizontalAlignment="Center"
+                   Margin="0,16,0,12" Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>

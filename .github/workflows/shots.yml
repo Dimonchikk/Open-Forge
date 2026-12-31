@@ -1,0 +1,123 @@
+# Open Forge — знімки екрана всіх розділів (світла й темна тема) для перевірки дизайну. Запуск вручну.
+name: Знімки
+
+# Запускається пушем у гілку «shots» (знімки йдуть у «shots-out») або «claude-style-*» (знімки — внизу запуску, в «Artifacts»).
+# Самоперевірка йде частинами одночасно: кожна частина — на своїй Windows зі своєю Ollama.
+on:
+  push:
+    branches: [shots, 'claude-style-*']
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Зібрати
+        shell: powershell
+        run: ./build.ps1 *>&1 | Tee-Object -FilePath build.log
+      - name: Помилки
+        if: always()
+        shell: bash
+        run: tr -d '\000\r' < build.log | grep -aE "error [A-Z]+[0-9]+" | sed 's/ \[.*csproj\]//' | sort -u | head -40 || true
+      - name: Знімки
+        shell: powershell
+        run: |
+          if (-not (Test-Path "$env:GITHUB_WORKSPACE\publish\OpenForge.exe")) { Write-Host 'Збирання не вдалося'; exit 1 }
+          $dir = "$env:GITHUB_WORKSPACE\shots"
+          $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/shots', "`"$dir`"" -PassThru
+          if (-not $p.WaitForExit(240000)) { $p.Kill(); Write-Host 'timeout' }
+          Get-ChildItem $dir | Select-Object Name, Length
+      - name: Передати програму тестам
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenForge
+          path: publish/OpenForge.exe
+      - name: Зберегти знімки
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-pages
+          path: shots
+
+  selftest:
+    needs: build
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [window, library, chat, projects, artifacts, compare, code]
+    name: Тест ${{ matrix.part }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: OpenForge
+          path: publish
+      - name: Встановити Ollama й моделі
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          Invoke-WebRequest https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip -OutFile ollama.zip
+          Expand-Archive ollama.zip -DestinationPath "$env:LOCALAPPDATA\Programs\Ollama" -Force
+          $ollama = "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe"
+          Start-Process $ollama -ArgumentList 'serve' -WindowStyle Hidden
+          Start-Sleep 6
+          & $ollama pull qwen2.5:1.5b
+          & $ollama pull smollm2:360m
+          & $ollama list
+      - name: Самоперевірка
+        shell: powershell
+        timeout-minutes: 25
+        env:
+          OPENFORGE_SELFTEST: ${{ matrix.part }}
+        run: |
+          $dir = "$env:GITHUB_WORKSPACE\shots"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $p = Start-Process "$env:GITHUB_WORKSPACE\publish\OpenForge.exe" -ArgumentList '/selftest', "`"$dir`"" -PassThru
+          if (-not $p.WaitForExit(1200000)) { $p.Kill(); Add-Content "$dir\report.txt" 'TIMEOUT самоперевірки' }
+          Add-Content "$dir\report.txt" "exit code: $($p.ExitCode)"
+          # Якщо програма впала — причина є в журналі Windows.
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='.NET Runtime','Application Error'} -MaxEvents 3 -ErrorAction SilentlyContinue |
+            ForEach-Object { $_.Message } | Out-File "$dir\crash.txt" -Encoding utf8
+          Get-Content "$dir\report.txt" -Encoding UTF8
+      - name: Зберегти знімки
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.part }}
+          path: shots
+      - name: Підсумок
+        if: always()
+        shell: bash
+        run: |
+          # Звіт — і в підсумок, і в позначки запуску (шматками, бо позначка коротка).
+          { echo "### ${{ matrix.part }}"; echo '```'; cat shots/report.txt; cat shots/crash.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY" || true
+          cat shots/report.txt shots/crash.txt 2>/dev/null | tr -d '\r' | sed 's/%/%25/g' | split -C 3500 -d - chunk- || true
+          for f in $(ls chunk-* | head -9); do printf '::notice title=${{ matrix.part }} %s::' "$f"; awk '{printf "%s%%0A", $0}' "$f"; echo; done
+          grep -aq "ГОТОВО" shots/report.txt && ! grep -aqE "FAIL|TIMEOUT" shots/report.txt
+
+  publish:
+    needs: selftest
+    if: github.ref == 'refs/heads/shots'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shots-*
+          path: shots
+      - name: Викласти знімки в гілку shots-out
+        shell: bash
+        run: |
+          cd shots
+          git init -q -b shots-out
+          git config user.name "shots"; git config user.email "shots@users.noreply.github.com"
+          git add -A && git commit -qm "Знімки ${GITHUB_SHA::7}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" shots-out
